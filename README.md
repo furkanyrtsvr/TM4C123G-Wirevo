@@ -49,7 +49,7 @@ Sıcaklık ekranı NTC takılı kartın canlı UART çıktısını gösterir. Sa
 
 ## Wirevo simülasyonları
 
-[Wirevo](https://www.technofray.space/wirevo/) üzerinde TM4C123G LaunchPad ve 16×2 LCD ile çekilen çalışma kareleri. Saat ve sıcaklık kareleri Wirevo’nun çevre birimi desteğine uyarlanmış demo yazılımlarını gösterir. Sıcaklık demosu harici LM35 modelini 24 °C’ye ayarlayıp ADC üzerinden okur.
+[Wirevo](https://www.technofray.space/wirevo/) üzerinde TM4C123G LaunchPad ve 16×2 LCD ile çekilen çalışma kareleri. Dijital saat, UART saati ve sıcaklık devreleri Wirevo 0.116.0 ile çalıştırıldı. UART saati için Wirevo projesinde TivaWare’ın GPIO kilidi açma işlevine eşdeğer bir uyumluluk başlığı bulunur.
 
 Devreyi düzenlemek için ilgili JSON dosyasını indirip Wirevo’da **Dosya → Proje aç** ile yükle. Aynı adlı **5V** ve **GND** etiketleri ortak elektriksel hattı gösterir. LCD kontrastını **VR1**, arka aydınlatma akımını seri **R1** belirler.
 
@@ -81,4 +81,6 @@ Devreyi düzenlemek için ilgili JSON dosyasını indirip Wirevo’da **Dosya �
 
 [Wirevo devre dosyası](docs/wirevo/06-temperature-monitor.json)
 
-![Wirevo üzerinde LM35 bağlı LaunchPad ve 24,0 °C LCD okuması](docs/images/06-temperature-monitor-wirevo.png)
+UART'tan gönderilen saat üst solda ilerler. Üst sağda işlemcinin dahili sıcaklığı, alt solda UART mesajı, alt sağda LM35DZ sıcaklığı gösterilir. Görselde LM35 modeli 24 °C’ye ayarlıdır.
+
+![Wirevo üzerinde UART saati, mesaj, dahili sıcaklık ve LM35DZ ölçümü](docs/images/06-temperature-monitor-wirevo.png)
