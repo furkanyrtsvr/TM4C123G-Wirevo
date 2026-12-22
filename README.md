@@ -10,14 +10,14 @@ Texas Instruments **Tiva C TM4C123G LaunchPad (EK-TM4C123GXL)** için Windows ku
 
 ## LaunchPad örnekleri
 
-| Proje | Ne yapar? |
-| --- | --- |
-| [LCD’de kayan yazı](examples/01-lcd-scroll/) | 16×2 LCD’yi 4 bit modda sürer, ad ve örnek öğrenci numarasını gösterir ve yazıyı sola kaydırır. |
-| [Ayarlanabilir LED hızı](examples/02-led-blink-control/) | Kırmızı LED’in 500 ms ile başlayan yanma ve sönme sürelerini SW1 ve SW2 ile 100–2000 ms arasında ayarlar. |
-| [LCD’de LED süre göstergesi](examples/03-led-timing-display/) | LED evresinde geçen süreyi ve ayarlanan yanma veya sönme süresini LCD’de gösterir. |
-| [Dijital saat](examples/04-digital-clock/) | Timer0A kesmesiyle 24 saatlik saat tutar. Saat, dakika ve saniye kartın butonlarıyla ayarlanır. |
-| [UART kontrollü saat](examples/05-uart-clock/) | Bilgisayardan gelen saat ve metni LCD’de gösterir. SW2, o anki saati UART üzerinden gönderir. |
-| [LM35DZ sıcaklık monitörü](examples/06-temperature-monitor/) | Dahili ve harici sensörü her saniye ADC ile örnekler. İki sıcaklığı LCD’de gösterir ve LM35DZ ölçümünü UART üzerinden gönderir. |
+| CCS projesi | Ne yapar? | Wirevo |
+| --- | --- | --- |
+| [LCD’de kayan yazı](examples/01-lcd-scroll/) | 16×2 LCD’yi 4 bit modda sürer, ad ve örnek öğrenci numarasını gösterir ve yazıyı sola kaydırır. | [JSON](docs/wirevo/01-lcd-scroll.json) |
+| [Ayarlanabilir LED hızı](examples/02-led-blink-control/) | Kırmızı LED’in 500 ms ile başlayan yanma ve sönme sürelerini SW1 ve SW2 ile 100–2000 ms arasında ayarlar. | [JSON](docs/wirevo/02-led-blink-control.json) |
+| [LCD’de LED süre göstergesi](examples/03-led-timing-display/) | LED evresinde geçen süreyi ve ayarlanan yanma veya sönme süresini LCD’de gösterir. | [JSON](docs/wirevo/03-led-timing-display.json) |
+| [Dijital saat](examples/04-digital-clock/) | Timer0A kesmesiyle 24 saatlik saat tutar. Saat, dakika ve saniye kartın butonlarıyla ayarlanır. | [JSON](docs/wirevo/04-digital-clock.json) |
+| [UART kontrollü saat](examples/05-uart-clock/) | Bilgisayardan gelen saat ve metni LCD’de gösterir. SW2, o anki saati UART üzerinden gönderir. | [JSON](docs/wirevo/05-uart-clock.json) |
+| [LM35DZ sıcaklık monitörü](examples/06-temperature-monitor/) | LM35DZ sıcaklığına göre fanı PWM ile sürer. Duty oranını ve sıcaklığı LCD’de gösterir, sıcaklığı UART üzerinden gönderir. | [JSON](docs/wirevo/06-temperature-monitor.json) |
 
 ## Derleme ve bağlantılar
 
@@ -51,36 +51,41 @@ Sıcaklık ekranı NTC takılı kartın canlı UART çıktısını gösterir. Sa
 
 [Wirevo](https://www.technofray.space/wirevo/) üzerinde TM4C123G LaunchPad ve 16×2 LCD ile çekilen çalışma kareleri. Dijital saat, UART saati ve sıcaklık devreleri Wirevo 0.116.0 ile çalıştırıldı. UART saati için Wirevo projesinde TivaWare’ın GPIO kilidi açma işlevine eşdeğer bir uyumluluk başlığı bulunur.
 
-Devreyi düzenlemek için ilgili JSON dosyasını indirip Wirevo’da **Dosya → Proje aç** ile yükle. Aynı adlı **5V** ve **GND** etiketleri ortak elektriksel hattı gösterir. LCD kontrastını **VR1**, arka aydınlatma akımını seri **R1** belirler.
+Altı projenin JSON dosyaları [LaunchPad örnekleri](#launchpad-örnekleri) tablosunda. İlgili dosyayı indirip Wirevo 0.116.0’da **Dosya → Proje aç** ile yükle. LED hızı devresi kartın üzerindeki LED ve butonları kullanır. Aynı adlı **5V** ve **GND** etiketleri ortak elektriksel hattı gösterir. LCD kontrastını **VR1**, arka aydınlatma akımını seri **R1** belirler.
 
 ### LCD’de kayan yazı
-
-[Wirevo devre dosyası](docs/wirevo/01-lcd-scroll.json)
 
 ![Wirevo üzerinde 16×2 LCD’de sağdan sola kayan yazı](docs/images/01-lcd-scroll-wirevo.png)
 
 ### LCD’de LED süre göstergesi
 
-[Wirevo devre dosyası](docs/wirevo/03-led-timing-display.json)
-
 ![Wirevo üzerinde LED süresini gösteren LCD](docs/images/03-led-timing-display-wirevo.png)
 
 ### Dijital saat
-
-[Wirevo devre dosyası](docs/wirevo/04-digital-clock.json)
 
 ![Wirevo üzerinde çalışan LCD saat](docs/images/04-digital-clock-wirevo.png)
 
 ### UART kontrollü saat
 
-[Wirevo devre dosyası](docs/wirevo/05-uart-clock.json)
-
 ![UART ile gönderilen saat ve mesajı gösteren Wirevo simülasyonu](docs/images/05-uart-clock-wirevo.png)
 
-### LM35DZ sıcaklık monitörü
+### LM35DZ sıcaklık monitörü ve PWM fan
 
-[Wirevo devre dosyası](docs/wirevo/06-temperature-monitor.json)
+UART’tan gönderilen saat üst solda, fan duty değeri üst sağda, mesaj alt solda ve LM35DZ sıcaklığı alt sağda görünür. Wirevo dosyasında LM35 başlangıçta **40 °C**’ye ayarlıdır ve LCD **FAN 30%** gösterir.
 
-UART'tan gönderilen saat üst solda ilerler. Üst sağda işlemcinin dahili sıcaklığı, alt solda UART mesajı, alt sağda LM35DZ sıcaklığı gösterilir. Görselde LM35 modeli 24 °C’ye ayarlıdır.
+| LM35DZ sıcaklığı | PWM duty |
+| --- | ---: |
+| 30 °C altı | %0 |
+| 30–34,9 °C | %15 |
+| 35–39,9 °C | %20 |
+| 40–44,9 °C | %30 |
+| 45–49,9 °C | %45 |
+| 50–54,9 °C | %60 |
+| 55–59,9 °C | %75 |
+| 60 °C ve üzeri | %90 |
 
-![Wirevo üzerinde UART saati, mesaj, dahili sıcaklık ve LM35DZ ölçümü](docs/images/06-temperature-monitor-wirevo.png)
+PWM, **PF1 / M1PWM5** pininde 1 kHz. Wirevo devresinde 5 V fanı bir DC motor modeli temsil eder. Fanın eksi hattı N kanallı MOSFET’in drain ucuna, source ucu ortak GND’ye, gate ucu PF1’e bağlıdır.
+
+![40 °C ölçümünde FAN 30% gösteren LCD ve MOSFET üzerinden sürülen Wirevo fan modeli](docs/images/06-temperature-monitor-wirevo.png)
+
+LCD, ayarlanan PWM duty’sini gösterir. Wirevo’daki motor etiketi ise karedeki anlık uç gerilimini RPM’e çevirir.
