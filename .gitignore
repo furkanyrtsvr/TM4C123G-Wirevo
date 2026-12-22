@@ -6,3 +6,12 @@
 *.out
 __pycache__/
 .env
+
+# CCS ve .NET derleme çıktıları
+Debug/
+Release/
+bin/
+obj/
+*.user
+.metadata/
+.settings/

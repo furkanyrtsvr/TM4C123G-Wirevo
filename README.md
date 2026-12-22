@@ -1,17 +1,64 @@
 # TM4C123G
 
-Texas Instruments **Tiva C TM4C123G LaunchPad (EK-TM4C123GXL)** ile çalışmak için geliştirdiğimiz araçların, örneklerin ve ileride ekleyeceğimiz kütüphanelerin ortak deposu.
-
-## İçerik
-
-| Klasör | İçerik | Sürüm |
-| --- | --- | --- |
-| [01TivaSetup](01TivaSetup/README.md) | Windows için geliştirme ortamı hazırlama ve örnek RGB LED projesi yükleme aracı | 3.4 |
-
-Yeni kütüphaneler ve araçlar kendi klasörlerinde, ayrı README ve kullanım örnekleriyle eklenecek. İlk aktarım Tiva Setup’ın dağıtımını, kullanım belgelerini ve [kaynak kodunu](01TivaSetup/source/README.md) içerir.
+Texas Instruments **Tiva C TM4C123G LaunchPad (EK-TM4C123GXL)** için Windows kurulum aracı, CCS örnekleri ve UART seri port uygulaması.
 
 ## Tiva Setup
 
-![Tiva Setup 3.4 uygulama ekranı](01TivaSetup/source/assets/TivaSetup-Dark.jpg)
+![Tiva Setup 3.4 koyu tema](01TivaSetup/source/assets/TivaSetup-Dark.jpg)
 
 [Kurulum ve kullanım](01TivaSetup/README.md) · [Tiva Setup 3.4 indir](https://github.com/furkanyrtsvr/TM4C123G/releases/tag/tivasetup-v3.4.0)
+
+## LaunchPad örnekleri
+
+| Proje | Ne yapar? |
+| --- | --- |
+| [LCD’de kayan yazı](examples/01-lcd-scroll/) | 16×2 LCD’yi 4 bit modda sürer, ad ve örnek öğrenci numarasını gösterir ve yazıyı sola kaydırır. |
+| [Ayarlanabilir LED hızı](examples/02-led-blink-control/) | Kırmızı LED’in 500 ms ile başlayan yanma ve sönme sürelerini SW1 ve SW2 ile 100–2000 ms arasında ayarlar. |
+| [LCD’de LED süre göstergesi](examples/03-led-timing-display/) | LED evresinde geçen süreyi ve ayarlanan yanma veya sönme süresini LCD’de gösterir. |
+| [Dijital saat](examples/04-digital-clock/) | Timer0A kesmesiyle 24 saatlik saat tutar. Saat, dakika ve saniye kartın butonlarıyla ayarlanır. |
+| [UART kontrollü saat](examples/05-uart-clock/) | Bilgisayardan gelen saat ve metni LCD’de gösterir. SW2, o anki saati UART üzerinden gönderir. |
+| [LM35DZ sıcaklık monitörü](examples/06-temperature-monitor/) | Dahili ve harici sensörü her saniye ADC ile örnekler. İki sıcaklığı LCD’de gösterir ve LM35DZ ölçümünü UART üzerinden gönderir. |
+
+## Derleme ve bağlantılar
+
+1. CCS 12.8.1’de **Project → Import CCS Projects** ile [examples](examples/) dizinini seç.
+2. Projeler TI ARM Compiler 20.2.7.LTS ve TivaWare 2.2.0.295 ile doğrulandı. TivaWare başka bir dizindeyse proje ayarlarındaki include yolunu ve DriverLib bağlantısını kurulum yoluna göre güncelle.
+3. İstediğin projeyi seçip **Build Project** ile derle. İlgili projeyi yüklemek için LaunchPad’in DEBUG USB bağlantısını kullan.
+
+LCD’de **RS → PB0**, **E → PB1**, **D4–D7 → PB4–PB7**, **RW → GND**. Kırmızı LED **PF1**, SW1 **PF4**, SW2 **PF0**. LM35DZ’nin çıkışı **PE3/AIN0**, beslemesi **5 V (VBUS)**, toprağı LaunchPad ile ortaktır. Yazılım nominal 3,3 V ADC referansı ve sensörün 10 mV/°C ölçeğini kullanır. [LM35 veri sayfası](https://www.ti.com/lit/ds/symlink/lm35.pdf)
+
+Altı CCS projesi Debug yapılandırmasında derlendi ve bağlandı. Dijital saat projesinde TivaWare kesme makroları derleyici uyarısı üretiyor.
+
+## UART seri port uygulaması
+
+[SharpDevelop çözümünü](tools/serial-monitor/seriport.sln) aç, LaunchPad’in **Stellaris Virtual Serial Port** numarasını seç ve portu **9600 baud, 8N1** ile aç. Saat komutu **#HH:MM:SS**, LCD metni ise yıldız işaretiyle başlayıp satır sonuyla biter. Saat projesinde SW2’ye basınca **GELENVERİ** alanına saat düşer. Sıcaklık projesi aynı alana saniyede bir sıcaklık değeri gönderir.
+
+| UART kontrollü saat | Sıcaklık verisi |
+| --- | --- |
+| ![Seri port saat arayüzü](docs/images/serial-clock.jpg) | ![Seri port sıcaklık arayüzü](docs/images/serial-temperature.jpg) |
+
+Sıcaklık ekranı NTC takılı kartın canlı UART çıktısını gösterir. Saat ekranı örnek verilerle çalıştırılan arayüz demosudur.
+
+## Wirevo simülasyonları
+
+[Wirevo](https://www.technofray.space/wirevo/) üzerinde TM4C123G LaunchPad ve 16×2 LCD ile çekilen çalışma kareleri. Saat ve sıcaklık kareleri Wirevo’nun çevre birimi desteğine uyarlanmış demo yazılımlarını gösterir. Sıcaklık demosu harici LM35 modelini 24 °C’ye ayarlayıp ADC üzerinden okur.
+
+### LCD’de kayan yazı
+
+![Wirevo üzerinde 16×2 LCD’de sağdan sola kayan yazı](docs/images/01-lcd-scroll-wirevo.png)
+
+### LCD’de LED süre göstergesi
+
+![Wirevo üzerinde LED süresini gösteren LCD](docs/images/03-led-timing-display-wirevo.png)
+
+### Dijital saat
+
+![Wirevo üzerinde çalışan LCD saat](docs/images/04-digital-clock-wirevo.png)
+
+### UART kontrollü saat
+
+![UART ile gönderilen saat ve mesajı gösteren Wirevo simülasyonu](docs/images/05-uart-clock-wirevo.png)
+
+### LM35DZ sıcaklık monitörü
+
+![Wirevo üzerinde LM35 bağlı LaunchPad ve 24,0 °C LCD okuması](docs/images/06-temperature-monitor-wirevo.png)
