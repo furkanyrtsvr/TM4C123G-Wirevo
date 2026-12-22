@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 3,
+  "name": "LED süre göstergesi",
+  "model": "custom",
+  "code": "#include <stdint.h>\r\n#include <stdbool.h>\r\n#include \"driverlib/sysctl.h\"\r\n#include \"driverlib/gpio.h\"\r\n#include \"inc/hw_memmap.h\"\r\n#include \"inc/tm4c123gh6pm.h\"\r\n\r\nuint32_t led_delay = 500;\r\n\r\nuint32_t basildi_0 = 0;\r\nuint32_t basildi_4 = 0;\r\n\r\nuint32_t sure = 0;\r\n\r\nuint32_t a;\r\n\r\nvoid Delay_ms(uint32_t ms){\r\n    a = SysCtlClockGet();\r\n    SysCtlDelay((a/3000)*ms);\r\n}\r\n\r\nvoid Delay_us(uint32_t us){\r\n    a = SysCtlClockGet();\r\n    SysCtlDelay((a/3000000)*us);\r\n}\r\n\r\nvoid Buton_0_led(void) {\r\n\r\n    if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0) {\r\n\r\n        if (basildi_0 == 1) return; // EKLENDÝ: Bu basýþ zaten sayýldý\r\n\r\n        Delay_ms(20);\r\n\r\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0) {\r\n\r\n            if (led_delay >= 200) {\r\n                led_delay -= 100;\r\n            } else {\r\n                led_delay = 100;\r\n            }\r\n\r\n            basildi_0 = 1; // EKLENDÝ: Basýþý saydýk\r\n            // Buradaki býrakmayý bekleyen while kaldýrýldý.\r\n        }\r\n    }\r\n    else if (basildi_0 == 1) { // EKLENDÝ: Buton býrakýldý mý?\r\n        Delay_ms(20);\r\n\r\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) != 0) {\r\n            basildi_0 = 0; // Yeni basýþa hazýr\r\n        }\r\n    }\r\n}\r\n\r\nvoid Buton_4_led(void) {\r\n\r\n    if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) == 0) {\r\n\r\n        if (basildi_4 == 1) return; // EKLENDÝ: Bu basýþ zaten sayýldý\r\n\r\n        Delay_ms(20);\r\n\r\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) == 0) {\r\n\r\n            if (led_delay <= 1900) {\r\n                led_delay += 100;\r\n            } else {\r\n                led_delay = 2000;\r\n            }\r\n\r\n            basildi_4 = 1; // EKLENDÝ: Basýþý saydýk\r\n            // while (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0); kaldirildi\r\n        }\r\n    }\r\n    else if (basildi_4 == 1) { // EKLENDÝ: Buton býrakýldý mý?\r\n        Delay_ms(20);\r\n\r\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) != 0) {\r\n            basildi_4 = 0; // Yeni basýþa hazýr\r\n        }\r\n    }\r\n}\r\n\r\n\r\nvoid LCD_Komut(uint8_t komut){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\r\n\r\n    // ust 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n\r\n    // alt 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (komut & 0x0F) << 4);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Yarim(uint8_t komut){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Karakter(char c){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x01);\r\n\r\n    // ust 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, c & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n\r\n    // alt 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (c & 0x0F) << 4);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Yazi(const char *s){\r\n    while (*s) {\r\n        LCD_Karakter(*s);\r\n        s++;\r\n    }\r\n}\r\n\r\nvoid LCD_Git(uint8_t satir, uint8_t sutun){\r\n    if (satir == 1){\r\n        LCD_Komut(0x80 + sutun);\r\n    }\r\n    else if (satir == 2){\r\n        LCD_Komut(0xC0 + sutun);\r\n    }\r\n}\r\n\r\nvoid LCD_Temizle(){\r\n    LCD_Komut(0x01);\r\n    Delay_ms(2);\r\n}\r\n\r\nvoid LCD_Baslat(){\r\n    Delay_ms(50);\r\n    LCD_Yarim(0x30);\r\n    Delay_ms(5);\r\n    LCD_Yarim(0x30);\r\n    Delay_ms(5);\r\n    LCD_Yarim(0x30);\r\n    Delay_us(150);\r\n\r\n    LCD_Yarim(0x20);\r\n    Delay_us(150);\r\n    LCD_Komut(0x28);\r\n    LCD_Komut(0x0C);\r\n    LCD_Komut(0x06);\r\n    LCD_Temizle();\r\n}\r\n\r\nvoid Led_Bekle(void)\r\n{\r\n    uint32_t gecen = 0;\r\n\r\n    while (gecen < led_delay)\r\n    {\r\n        Buton_0_led();\r\n        Buton_4_led();\r\n\r\n\r\n\r\n        LCD_Git(1, 2);\r\n        LCD_Yazi(\"SURE: \");\r\n\r\n        LCD_Git(1, 8);\r\n\r\n        LCD_Karakter('0' + (gecen / 1000) % 10);\r\n        LCD_Karakter('0' + (gecen / 100) % 10);\r\n        LCD_Karakter('0' + (gecen / 10) % 10);\r\n        LCD_Karakter('0' + gecen % 10);\r\n\r\n        LCD_Yazi(\"ms\");\r\n\r\n\r\n        LCD_Git(2, 2);\r\n        LCD_Yazi(\"MOD:  \");\r\n\r\n        LCD_Karakter('0' + (led_delay / 1000) % 10);\r\n        LCD_Karakter('0' + (led_delay / 100) % 10);\r\n        LCD_Karakter('0' + (led_delay / 10) % 10);\r\n        LCD_Karakter('0' + led_delay % 10);\r\n\r\n        LCD_Yazi(\"ms\");\r\n\r\n        Delay_ms(10);\r\n        gecen += 10;\r\n    }\r\n}\r\n\r\n\r\n\r\n\r\n\r\nint main(void){\r\n\r\n    SysCtlClockSet(SYSCTL_SYSDIV_5|SYSCTL_USE_PLL|SYSCTL_XTAL_16MHZ|SYSCTL_OSC_MAIN);\r\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);\r\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB);\r\n    Delay_ms(1);\r\n\r\n\r\n    GPIO_PORTF_LOCK_R = 0x4C4F434B;\r\n    GPIO_PORTF_CR_R |= 0x01;  // Kilidi açýlan PF0'ý yetkilendir\r\n    GPIO_PORTF_DEN_R |= 0x1F;\r\n\r\n\r\n    GPIOPinTypeGPIOOutput(GPIO_PORTF_BASE, GPIO_PIN_1);\r\n    GPIOPinTypeGPIOInput(GPIO_PORTF_BASE, GPIO_PIN_0 | GPIO_PIN_4);\r\n    GPIOPadConfigSet(GPIO_PORTF_BASE, GPIO_PIN_0 | GPIO_PIN_4, GPIO_STRENGTH_4MA, GPIO_PIN_TYPE_STD_WPU);\r\n\r\n    GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE,243);\r\n    GPIOPinWrite(GPIO_PORTB_BASE,243,0x00);\r\n\r\n    LCD_Baslat();\r\n\r\n    LCD_Temizle();\r\n    Delay_ms(10);\r\n\r\n    while (1)\r\n    {\r\n\r\n        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, GPIO_PIN_1);\r\n        Led_Bekle();\r\n\r\n        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, 0);\r\n        Led_Bekle();\r\n    }\r\n}\r\n",
+  "components": [
+    {
+      "id": "mcu",
+      "type": "board",
+      "x": 600,
+      "y": 200,
+      "rotation": 0,
+      "params": {
+        "model": "ek-tm4c123gxl"
+      }
+    },
+    {
+      "id": "lcd",
+      "type": "lcd16p",
+      "x": 80,
+      "y": 64,
+      "rotation": 0,
+      "params": {}
+    },
+    {
+      "id": "VR1",
+      "type": "pot",
+      "x": 162.669,
+      "y": 425,
+      "rotation": 180,
+      "params": {
+        "value": 18,
+        "ohms": 10000
+      }
+    },
+    {
+      "id": "R1",
+      "type": "resistor",
+      "x": 399,
+      "y": 253,
+      "rotation": 0,
+      "params": {
+        "ohms": 180
+      }
+    },
+    {
+      "id": "vbus",
+      "type": "netLabel",
+      "x": 490,
+      "y": 372,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "ground",
+      "type": "netLabel",
+      "x": 873,
+      "y": 311.12,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "left",
+        "compact": true
+      }
+    },
+    {
+      "id": "lcd-5v",
+      "type": "netLabel",
+      "x": 86,
+      "y": 290,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "lcd-gnd",
+      "type": "netLabel",
+      "x": 86,
+      "y": 256,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "backlight-5v",
+      "type": "netLabel",
+      "x": 491,
+      "y": 228,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "bottom",
+        "compact": true
+      }
+    },
+    {
+      "id": "backlight-gnd",
+      "type": "netLabel",
+      "x": 414,
+      "y": 276,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "left",
+        "compact": true
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "power-launchpad",
+      "from": "mcu:5V",
+      "to": "vbus:NET",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 582,
+          "y": 323.12
+        },
+        {
+          "x": 582,
+          "y": 384
+        }
+      ]
+    },
+    {
+      "id": "ground-launchpad",
+      "from": "mcu:GND.1",
+      "to": "ground:NET",
+      "color": "#8395ac",
+      "points": []
+    },
+    {
+      "id": "power-lcd",
+      "from": "lcd:VCC",
+      "to": "VR1:VCC",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 199.61,
+          "y": 337
+        },
+        {
+          "x": 199.61010189448822,
+          "y": 337
+        }
+      ]
+    },
+    {
+      "id": "power-label",
+      "from": "lcd-5v:NET",
+      "to": "lcd:VCC",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 199.61,
+          "y": 302
+        }
+      ]
+    },
+    {
+      "id": "ground-lcd",
+      "from": "lcd:GND",
+      "to": "lcd-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 186.65,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "ground-rw",
+      "from": "lcd:RW",
+      "to": "lcd:GND",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 238.49,
+          "y": 268
+        },
+        {
+          "x": 186.65,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "ground-pot",
+      "from": "VR1:GND",
+      "to": "lcd-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 225.5301018944882,
+          "y": 414
+        },
+        {
+          "x": 168,
+          "y": 414
+        },
+        {
+          "x": 168,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "contrast",
+      "from": "VR1:OUT",
+      "to": "lcd:VO",
+      "color": "#e2e8f0",
+      "points": [
+        {
+          "x": 212.5701018944882,
+          "y": 365
+        },
+        {
+          "x": 212.57000000000002,
+          "y": 365
+        }
+      ]
+    },
+    {
+      "id": "backlight-power",
+      "from": "backlight-5v:NET",
+      "to": "R1:2",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 527,
+          "y": 260.62818445
+        }
+      ]
+    },
+    {
+      "id": "backlight-anode",
+      "from": "R1:1",
+      "to": "lcd:A",
+      "color": "#f97316",
+      "points": [
+        {
+          "x": 368.09000000000003,
+          "y": 260.62818445
+        }
+      ]
+    },
+    {
+      "id": "backlight-cathode",
+      "from": "lcd:K",
+      "to": "backlight-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 381.05,
+          "y": 288
+        }
+      ]
+    },
+    {
+      "id": "rs",
+      "from": "mcu:PB0",
+      "to": "lcd:RS",
+      "color": "#a78bfa",
+      "points": [
+        {
+          "x": 225.53,
+          "y": 349.04
+        }
+      ]
+    },
+    {
+      "id": "enable",
+      "from": "mcu:PB1",
+      "to": "lcd:E",
+      "color": "#f59e0b",
+      "points": [
+        {
+          "x": 251.45000000000002,
+          "y": 362
+        }
+      ]
+    },
+    {
+      "id": "data-4",
+      "from": "mcu:PB4",
+      "to": "lcd:D4",
+      "color": "#14b8a6",
+      "points": [
+        {
+          "x": 316.25,
+          "y": 400.88
+        }
+      ]
+    },
+    {
+      "id": "data-5",
+      "from": "mcu:PB5",
+      "to": "lcd:D5",
+      "color": "#3b82f6",
+      "points": [
+        {
+          "x": 329.21000000000004,
+          "y": 336.08000000000004
+        }
+      ]
+    },
+    {
+      "id": "data-6",
+      "from": "mcu:PB6",
+      "to": "lcd:D6",
+      "color": "#22c55e",
+      "points": [
+        {
+          "x": 897,
+          "y": 400.88
+        },
+        {
+          "x": 897,
+          "y": 156
+        },
+        {
+          "x": 560,
+          "y": 156
+        },
+        {
+          "x": 560,
+          "y": 321
+        },
+        {
+          "x": 342.17,
+          "y": 321
+        }
+      ]
+    },
+    {
+      "id": "data-7",
+      "from": "mcu:PB7",
+      "to": "lcd:D7",
+      "color": "#ec4899",
+      "points": [
+        {
+          "x": 880,
+          "y": 387.91999999999996
+        },
+        {
+          "x": 880,
+          "y": 178
+        },
+        {
+          "x": 578,
+          "y": 178
+        },
+        {
+          "x": 578,
+          "y": 307
+        },
+        {
+          "x": 355.13000000000005,
+          "y": 307
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "moisture": 45,
+    "threshold": 35,
+    "pot": 60,
+    "pressed": false,
+    "probe": "PF1",
+    "tracePins": [
+      "PF2",
+      "PF3",
+      "PF4"
+    ]
+  },
+  "language": "c",
+  "files": [],
+  "firmware": {
+    "format": "tiva-bin",
+    "board": "ek-tm4c123gxl",
+    "payload": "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",
+    "source": "#include <stdint.h>\r\n#include <stdbool.h>\r\n#include \"driverlib/sysctl.h\"\r\n#include \"driverlib/gpio.h\"\r\n#include \"inc/hw_memmap.h\"\r\n#include \"inc/tm4c123gh6pm.h\"\r\n\r\nuint32_t led_delay = 500;\r\n\r\nuint32_t basildi_0 = 0;\r\nuint32_t basildi_4 = 0;\r\n\r\nuint32_t sure = 0;\r\n\r\nuint32_t a;\r\n\r\nvoid Delay_ms(uint32_t ms){\r\n    a = SysCtlClockGet();\r\n    SysCtlDelay((a/3000)*ms);\r\n}\r\n\r\nvoid Delay_us(uint32_t us){\r\n    a = SysCtlClockGet();\r\n    SysCtlDelay((a/3000000)*us);\r\n}\r\n\r\nvoid Buton_0_led(void) {\r\n\r\n    if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0) {\r\n\r\n        if (basildi_0 == 1) return; // EKLENDÝ: Bu basýþ zaten sayýldý\r\n\r\n        Delay_ms(20);\r\n\r\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0) {\r\n\r\n            if (led_delay >= 200) {\r\n                led_delay -= 100;\r\n            } else {\r\n                led_delay = 100;\r\n            }\r\n\r\n            basildi_0 = 1; // EKLENDÝ: Basýþý saydýk\r\n            // Buradaki býrakmayý bekleyen while kaldýrýldý.\r\n        }\r\n    }\r\n    else if (basildi_0 == 1) { // EKLENDÝ: Buton býrakýldý mý?\r\n        Delay_ms(20);\r\n\r\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) != 0) {\r\n            basildi_0 = 0; // Yeni basýþa hazýr\r\n        }\r\n    }\r\n}\r\n\r\nvoid Buton_4_led(void) {\r\n\r\n    if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) == 0) {\r\n\r\n        if (basildi_4 == 1) return; // EKLENDÝ: Bu basýþ zaten sayýldý\r\n\r\n        Delay_ms(20);\r\n\r\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) == 0) {\r\n\r\n            if (led_delay <= 1900) {\r\n                led_delay += 100;\r\n            } else {\r\n                led_delay = 2000;\r\n            }\r\n\r\n            basildi_4 = 1; // EKLENDÝ: Basýþý saydýk\r\n            // while (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0); kaldirildi\r\n        }\r\n    }\r\n    else if (basildi_4 == 1) { // EKLENDÝ: Buton býrakýldý mý?\r\n        Delay_ms(20);\r\n\r\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) != 0) {\r\n            basildi_4 = 0; // Yeni basýþa hazýr\r\n        }\r\n    }\r\n}\r\n\r\n\r\nvoid LCD_Komut(uint8_t komut){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\r\n\r\n    // ust 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n\r\n    // alt 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (komut & 0x0F) << 4);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Yarim(uint8_t komut){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Karakter(char c){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x01);\r\n\r\n    // ust 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, c & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n\r\n    // alt 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (c & 0x0F) << 4);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Yazi(const char *s){\r\n    while (*s) {\r\n        LCD_Karakter(*s);\r\n        s++;\r\n    }\r\n}\r\n\r\nvoid LCD_Git(uint8_t satir, uint8_t sutun){\r\n    if (satir == 1){\r\n        LCD_Komut(0x80 + sutun);\r\n    }\r\n    else if (satir == 2){\r\n        LCD_Komut(0xC0 + sutun);\r\n    }\r\n}\r\n\r\nvoid LCD_Temizle(){\r\n    LCD_Komut(0x01);\r\n    Delay_ms(2);\r\n}\r\n\r\nvoid LCD_Baslat(){\r\n    Delay_ms(50);\r\n    LCD_Yarim(0x30);\r\n    Delay_ms(5);\r\n    LCD_Yarim(0x30);\r\n    Delay_ms(5);\r\n    LCD_Yarim(0x30);\r\n    Delay_us(150);\r\n\r\n    LCD_Yarim(0x20);\r\n    Delay_us(150);\r\n    LCD_Komut(0x28);\r\n    LCD_Komut(0x0C);\r\n    LCD_Komut(0x06);\r\n    LCD_Temizle();\r\n}\r\n\r\nvoid Led_Bekle(void)\r\n{\r\n    uint32_t gecen = 0;\r\n\r\n    while (gecen < led_delay)\r\n    {\r\n        Buton_0_led();\r\n        Buton_4_led();\r\n\r\n\r\n\r\n        LCD_Git(1, 2);\r\n        LCD_Yazi(\"SURE: \");\r\n\r\n        LCD_Git(1, 8);\r\n\r\n        LCD_Karakter('0' + (gecen / 1000) % 10);\r\n        LCD_Karakter('0' + (gecen / 100) % 10);\r\n        LCD_Karakter('0' + (gecen / 10) % 10);\r\n        LCD_Karakter('0' + gecen % 10);\r\n\r\n        LCD_Yazi(\"ms\");\r\n\r\n\r\n        LCD_Git(2, 2);\r\n        LCD_Yazi(\"MOD:  \");\r\n\r\n        LCD_Karakter('0' + (led_delay / 1000) % 10);\r\n        LCD_Karakter('0' + (led_delay / 100) % 10);\r\n        LCD_Karakter('0' + (led_delay / 10) % 10);\r\n        LCD_Karakter('0' + led_delay % 10);\r\n\r\n        LCD_Yazi(\"ms\");\r\n\r\n        Delay_ms(10);\r\n        gecen += 10;\r\n    }\r\n}\r\n\r\n\r\n\r\n\r\n\r\nint main(void){\r\n\r\n    SysCtlClockSet(SYSCTL_SYSDIV_5|SYSCTL_USE_PLL|SYSCTL_XTAL_16MHZ|SYSCTL_OSC_MAIN);\r\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);\r\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB);\r\n    Delay_ms(1);\r\n\r\n\r\n    GPIO_PORTF_LOCK_R = 0x4C4F434B;\r\n    GPIO_PORTF_CR_R |= 0x01;  // Kilidi açýlan PF0'ý yetkilendir\r\n    GPIO_PORTF_DEN_R |= 0x1F;\r\n\r\n\r\n    GPIOPinTypeGPIOOutput(GPIO_PORTF_BASE, GPIO_PIN_1);\r\n    GPIOPinTypeGPIOInput(GPIO_PORTF_BASE, GPIO_PIN_0 | GPIO_PIN_4);\r\n    GPIOPadConfigSet(GPIO_PORTF_BASE, GPIO_PIN_0 | GPIO_PIN_4, GPIO_STRENGTH_4MA, GPIO_PIN_TYPE_STD_WPU);\r\n\r\n    GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE,243);\r\n    GPIOPinWrite(GPIO_PORTB_BASE,243,0x00);\r\n\r\n    LCD_Baslat();\r\n\r\n    LCD_Temizle();\r\n    Delay_ms(10);\r\n\r\n    while (1)\r\n    {\r\n\r\n        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, GPIO_PIN_1);\r\n        Led_Bekle();\r\n\r\n        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, 0);\r\n        Led_Bekle();\r\n    }\r\n}\r\n",
+    "sourceKey": "{\"board\":\"ek-tm4c123gxl\",\"language\":\"c\",\"core\":\"wirevo-tiva-c-0.1\",\"files\":[{\"name\":\"main.c\",\"content\":\"#include <stdint.h>\\r\\n#include <stdbool.h>\\r\\n#include \\\"driverlib/sysctl.h\\\"\\r\\n#include \\\"driverlib/gpio.h\\\"\\r\\n#include \\\"inc/hw_memmap.h\\\"\\r\\n#include \\\"inc/tm4c123gh6pm.h\\\"\\r\\n\\r\\nuint32_t led_delay = 500;\\r\\n\\r\\nuint32_t basildi_0 = 0;\\r\\nuint32_t basildi_4 = 0;\\r\\n\\r\\nuint32_t sure = 0;\\r\\n\\r\\nuint32_t a;\\r\\n\\r\\nvoid Delay_ms(uint32_t ms){\\r\\n    a = SysCtlClockGet();\\r\\n    SysCtlDelay((a/3000)*ms);\\r\\n}\\r\\n\\r\\nvoid Delay_us(uint32_t us){\\r\\n    a = SysCtlClockGet();\\r\\n    SysCtlDelay((a/3000000)*us);\\r\\n}\\r\\n\\r\\nvoid Buton_0_led(void) {\\r\\n\\r\\n    if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0) {\\r\\n\\r\\n        if (basildi_0 == 1) return; // EKLENDÝ: Bu basýþ zaten sayýldý\\r\\n\\r\\n        Delay_ms(20);\\r\\n\\r\\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0) {\\r\\n\\r\\n            if (led_delay >= 200) {\\r\\n                led_delay -= 100;\\r\\n            } else {\\r\\n                led_delay = 100;\\r\\n            }\\r\\n\\r\\n            basildi_0 = 1; // EKLENDÝ: Basýþý saydýk\\r\\n            // Buradaki býrakmayý bekleyen while kaldýrýldý.\\r\\n        }\\r\\n    }\\r\\n    else if (basildi_0 == 1) { // EKLENDÝ: Buton býrakýldý mý?\\r\\n        Delay_ms(20);\\r\\n\\r\\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) != 0) {\\r\\n            basildi_0 = 0; // Yeni basýþa hazýr\\r\\n        }\\r\\n    }\\r\\n}\\r\\n\\r\\nvoid Buton_4_led(void) {\\r\\n\\r\\n    if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) == 0) {\\r\\n\\r\\n        if (basildi_4 == 1) return; // EKLENDÝ: Bu basýþ zaten sayýldý\\r\\n\\r\\n        Delay_ms(20);\\r\\n\\r\\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) == 0) {\\r\\n\\r\\n            if (led_delay <= 1900) {\\r\\n                led_delay += 100;\\r\\n            } else {\\r\\n                led_delay = 2000;\\r\\n            }\\r\\n\\r\\n            basildi_4 = 1; // EKLENDÝ: Basýþý saydýk\\r\\n            // while (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_0) == 0); kaldirildi\\r\\n        }\\r\\n    }\\r\\n    else if (basildi_4 == 1) { // EKLENDÝ: Buton býrakýldý mý?\\r\\n        Delay_ms(20);\\r\\n\\r\\n        if (GPIOPinRead(GPIO_PORTF_BASE, GPIO_PIN_4) != 0) {\\r\\n            basildi_4 = 0; // Yeni basýþa hazýr\\r\\n        }\\r\\n    }\\r\\n}\\r\\n\\r\\n\\r\\nvoid LCD_Komut(uint8_t komut){\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\\r\\n\\r\\n    // ust 4 bit\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n\\r\\n    // alt 4 bit\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (komut & 0x0F) << 4);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n    Delay_us(50);\\r\\n}\\r\\n\\r\\nvoid LCD_Yarim(uint8_t komut){\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n    Delay_us(50);\\r\\n}\\r\\n\\r\\nvoid LCD_Karakter(char c){\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x01);\\r\\n\\r\\n    // ust 4 bit\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, c & 0xF0);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n\\r\\n    // alt 4 bit\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (c & 0x0F) << 4);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n    Delay_us(50);\\r\\n}\\r\\n\\r\\nvoid LCD_Yazi(const char *s){\\r\\n    while (*s) {\\r\\n        LCD_Karakter(*s);\\r\\n        s++;\\r\\n    }\\r\\n}\\r\\n\\r\\nvoid LCD_Git(uint8_t satir, uint8_t sutun){\\r\\n    if (satir == 1){\\r\\n        LCD_Komut(0x80 + sutun);\\r\\n    }\\r\\n    else if (satir == 2){\\r\\n        LCD_Komut(0xC0 + sutun);\\r\\n    }\\r\\n}\\r\\n\\r\\nvoid LCD_Temizle(){\\r\\n    LCD_Komut(0x01);\\r\\n    Delay_ms(2);\\r\\n}\\r\\n\\r\\nvoid LCD_Baslat(){\\r\\n    Delay_ms(50);\\r\\n    LCD_Yarim(0x30);\\r\\n    Delay_ms(5);\\r\\n    LCD_Yarim(0x30);\\r\\n    Delay_ms(5);\\r\\n    LCD_Yarim(0x30);\\r\\n    Delay_us(150);\\r\\n\\r\\n    LCD_Yarim(0x20);\\r\\n    Delay_us(150);\\r\\n    LCD_Komut(0x28);\\r\\n    LCD_Komut(0x0C);\\r\\n    LCD_Komut(0x06);\\r\\n    LCD_Temizle();\\r\\n}\\r\\n\\r\\nvoid Led_Bekle(void)\\r\\n{\\r\\n    uint32_t gecen = 0;\\r\\n\\r\\n    while (gecen < led_delay)\\r\\n    {\\r\\n        Buton_0_led();\\r\\n        Buton_4_led();\\r\\n\\r\\n\\r\\n\\r\\n        LCD_Git(1, 2);\\r\\n        LCD_Yazi(\\\"SURE: \\\");\\r\\n\\r\\n        LCD_Git(1, 8);\\r\\n\\r\\n        LCD_Karakter('0' + (gecen / 1000) % 10);\\r\\n        LCD_Karakter('0' + (gecen / 100) % 10);\\r\\n        LCD_Karakter('0' + (gecen / 10) % 10);\\r\\n        LCD_Karakter('0' + gecen % 10);\\r\\n\\r\\n        LCD_Yazi(\\\"ms\\\");\\r\\n\\r\\n\\r\\n        LCD_Git(2, 2);\\r\\n        LCD_Yazi(\\\"MOD:  \\\");\\r\\n\\r\\n        LCD_Karakter('0' + (led_delay / 1000) % 10);\\r\\n        LCD_Karakter('0' + (led_delay / 100) % 10);\\r\\n        LCD_Karakter('0' + (led_delay / 10) % 10);\\r\\n        LCD_Karakter('0' + led_delay % 10);\\r\\n\\r\\n        LCD_Yazi(\\\"ms\\\");\\r\\n\\r\\n        Delay_ms(10);\\r\\n        gecen += 10;\\r\\n    }\\r\\n}\\r\\n\\r\\n\\r\\n\\r\\n\\r\\n\\r\\nint main(void){\\r\\n\\r\\n    SysCtlClockSet(SYSCTL_SYSDIV_5|SYSCTL_USE_PLL|SYSCTL_XTAL_16MHZ|SYSCTL_OSC_MAIN);\\r\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);\\r\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB);\\r\\n    Delay_ms(1);\\r\\n\\r\\n\\r\\n    GPIO_PORTF_LOCK_R = 0x4C4F434B;\\r\\n    GPIO_PORTF_CR_R |= 0x01;  // Kilidi açýlan PF0'ý yetkilendir\\r\\n    GPIO_PORTF_DEN_R |= 0x1F;\\r\\n\\r\\n\\r\\n    GPIOPinTypeGPIOOutput(GPIO_PORTF_BASE, GPIO_PIN_1);\\r\\n    GPIOPinTypeGPIOInput(GPIO_PORTF_BASE, GPIO_PIN_0 | GPIO_PIN_4);\\r\\n    GPIOPadConfigSet(GPIO_PORTF_BASE, GPIO_PIN_0 | GPIO_PIN_4, GPIO_STRENGTH_4MA, GPIO_PIN_TYPE_STD_WPU);\\r\\n\\r\\n    GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE,243);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE,243,0x00);\\r\\n\\r\\n    LCD_Baslat();\\r\\n\\r\\n    LCD_Temizle();\\r\\n    Delay_ms(10);\\r\\n\\r\\n    while (1)\\r\\n    {\\r\\n\\r\\n        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, GPIO_PIN_1);\\r\\n        Led_Bekle();\\r\\n\\r\\n        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, 0);\\r\\n        Led_Bekle();\\r\\n    }\\r\\n}\\r\\n\"}]}"
+  }
+}

@@ -25,7 +25,15 @@ Texas Instruments **Tiva C TM4C123G LaunchPad (EK-TM4C123GXL)** için Windows ku
 2. Projeler TI ARM Compiler 20.2.7.LTS ve TivaWare 2.2.0.295 ile doğrulandı. TivaWare başka bir dizindeyse proje ayarlarındaki include yolunu ve DriverLib bağlantısını kurulum yoluna göre güncelle.
 3. İstediğin projeyi seçip **Build Project** ile derle. İlgili projeyi yüklemek için LaunchPad’in DEBUG USB bağlantısını kullan.
 
-LCD’de **RS → PB0**, **E → PB1**, **D4–D7 → PB4–PB7**, **RW → GND**. Kırmızı LED **PF1**, SW1 **PF4**, SW2 **PF0**. LM35DZ’nin çıkışı **PE3/AIN0**, beslemesi **5 V (VBUS)**, toprağı LaunchPad ile ortaktır. Yazılım nominal 3,3 V ADC referansı ve sensörün 10 mV/°C ölçeğini kullanır. [LM35 veri sayfası](https://www.ti.com/lit/ds/symlink/lm35.pdf)
+| LCD bağlantısı | LaunchPad ve bileşenler |
+| --- | --- |
+| Besleme | **VCC → 5 V (VBUS)**, **GND → GND** |
+| Kontrol | **RS → PB0**, **E → PB1**, **RW → GND** |
+| 4 bit veri | **D4 → PB4**, **D5 → PB5**, **D6 → PB6**, **D7 → PB7** |
+| Kontrast | **10 kΩ** potun dış uçları **5 V** ve **GND**. Orta uç **V0**. |
+| Arka aydınlatma | **5 V → 180 Ω seri direnç → A**, **K → GND** |
+
+Kırmızı LED **PF1**, SW1 **PF4**, SW2 **PF0**. LM35DZ’nin çıkışı **PE3/AIN0**, beslemesi **5 V (VBUS)**, toprağı LaunchPad ile ortaktır. Yazılım nominal 3,3 V ADC referansı ve sensörün 10 mV/°C ölçeğini kullanır. [LM35 veri sayfası](https://www.ti.com/lit/ds/symlink/lm35.pdf)
 
 Altı CCS projesi Debug yapılandırmasında derlendi ve bağlandı. Dijital saat projesinde TivaWare kesme makroları derleyici uyarısı üretiyor.
 
@@ -43,22 +51,34 @@ Sıcaklık ekranı NTC takılı kartın canlı UART çıktısını gösterir. Sa
 
 [Wirevo](https://www.technofray.space/wirevo/) üzerinde TM4C123G LaunchPad ve 16×2 LCD ile çekilen çalışma kareleri. Saat ve sıcaklık kareleri Wirevo’nun çevre birimi desteğine uyarlanmış demo yazılımlarını gösterir. Sıcaklık demosu harici LM35 modelini 24 °C’ye ayarlayıp ADC üzerinden okur.
 
+Devreyi düzenlemek için ilgili JSON dosyasını indirip Wirevo’da **Dosya → Proje aç** ile yükle. Aynı adlı **5V** ve **GND** etiketleri ortak elektriksel hattı gösterir. LCD kontrastını **VR1**, arka aydınlatma akımını seri **R1** belirler.
+
 ### LCD’de kayan yazı
+
+[Wirevo devre dosyası](docs/wirevo/01-lcd-scroll.json)
 
 ![Wirevo üzerinde 16×2 LCD’de sağdan sola kayan yazı](docs/images/01-lcd-scroll-wirevo.png)
 
 ### LCD’de LED süre göstergesi
 
+[Wirevo devre dosyası](docs/wirevo/03-led-timing-display.json)
+
 ![Wirevo üzerinde LED süresini gösteren LCD](docs/images/03-led-timing-display-wirevo.png)
 
 ### Dijital saat
+
+[Wirevo devre dosyası](docs/wirevo/04-digital-clock.json)
 
 ![Wirevo üzerinde çalışan LCD saat](docs/images/04-digital-clock-wirevo.png)
 
 ### UART kontrollü saat
 
+[Wirevo devre dosyası](docs/wirevo/05-uart-clock.json)
+
 ![UART ile gönderilen saat ve mesajı gösteren Wirevo simülasyonu](docs/images/05-uart-clock-wirevo.png)
 
 ### LM35DZ sıcaklık monitörü
+
+[Wirevo devre dosyası](docs/wirevo/06-temperature-monitor.json)
 
 ![Wirevo üzerinde LM35 bağlı LaunchPad ve 24,0 °C LCD okuması](docs/images/06-temperature-monitor-wirevo.png)

@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 3,
+  "name": "UART kontrollü saat",
+  "model": "custom",
+  "code": "#include <cf_hal.h>\n#include <stdint.h>\r\n#include <stdbool.h>\r\n#include \"inc/hw_memmap.h\"\r\n#include \"driverlib/sysctl.h\"\r\n#include \"driverlib/gpio.h\"\r\n\r\nvoid Delay_ms(uint32_t ms){\r\n    uint32_t a;\r\n    a = SysCtlClockGet();\r\n    SysCtlDelay((a/3000)*ms);\r\n}\r\n\r\nvoid Delay_us(uint32_t us){\r\n    uint32_t a;\r\n    a = SysCtlClockGet();\r\n    SysCtlDelay((a/3000000)*us);\r\n}\r\n\r\nvoid LCD_Komut(uint8_t komut){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\r\n\r\n    // ust 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n\r\n    // alt 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (komut & 0x0F) << 4);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Yarim(uint8_t komut){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Karakter(char c){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x01);\r\n\r\n    // ust 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, c & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n\r\n    // alt 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (c & 0x0F) << 4);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Yazi(const char *s){\r\n    while (*s) {\r\n        LCD_Karakter(*s);\r\n        s++;\r\n    }\r\n}\r\n\r\nvoid LCD_Git(uint8_t satir, uint8_t sutun){\r\n    if (satir == 1){\r\n        LCD_Komut(0x80 + sutun);\r\n    }\r\n    else if (satir == 2){\r\n        LCD_Komut(0xC0 + sutun);\r\n    }\r\n}\r\n\r\nvoid LCD_Temizle(){\r\n    LCD_Komut(0x01);\r\n    Delay_ms(2);\r\n}\r\n\r\nvoid LCD_Baslat(){\r\n    Delay_ms(50);\r\n    LCD_Yarim(0x30);\r\n    Delay_ms(5);\r\n    LCD_Yarim(0x30);\r\n    Delay_ms(5);\r\n    LCD_Yarim(0x30);\r\n    Delay_us(150);\r\n\r\n    LCD_Yarim(0x20);\r\n    Delay_us(150);\r\n    LCD_Komut(0x28);\r\n    LCD_Komut(0x0C);\r\n    LCD_Komut(0x06);\r\n    LCD_Temizle();\r\n}\r\n\r\nint main(void){SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB); while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOB)){} GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE,0xf3); LCD_Baslat(); cf_uart_begin(9600); char buf[9]=\"12:34:56\"; unsigned idx=0; char mode=0; LCD_Git(1,0);LCD_Yazi(buf);LCD_Git(2,0);LCD_Yazi(\"UART hazir\"); for(;;){ int c=UARTCharGetNonBlocking(UART0_BASE); if(c<0)continue; if(c==35){mode=35;idx=0;}else if(c==42){mode=42;LCD_Git(2,0);LCD_Yazi(\"                \");LCD_Git(2,0);} else if(mode==35){buf[idx++]=(char)c;if(idx==8){LCD_Git(1,0);LCD_Yazi(buf);mode=0;for(unsigned i=0;i<8;i++)UARTCharPut(UART0_BASE,buf[i]);UARTCharPut(UART0_BASE,10);}}else if(mode==42){if(c==10||c==13)mode=0;else LCD_Karakter((char)c);}}}\n",
+  "components": [
+    {
+      "id": "mcu",
+      "type": "board",
+      "x": 600,
+      "y": 200,
+      "rotation": 0,
+      "params": {
+        "model": "ek-tm4c123gxl"
+      }
+    },
+    {
+      "id": "lcd",
+      "type": "lcd16p",
+      "x": 80,
+      "y": 64,
+      "rotation": 0,
+      "params": {}
+    },
+    {
+      "id": "VR1",
+      "type": "pot",
+      "x": 162.669,
+      "y": 425,
+      "rotation": 180,
+      "params": {
+        "value": 18,
+        "ohms": 10000
+      }
+    },
+    {
+      "id": "R1",
+      "type": "resistor",
+      "x": 399,
+      "y": 253,
+      "rotation": 0,
+      "params": {
+        "ohms": 180
+      }
+    },
+    {
+      "id": "vbus",
+      "type": "netLabel",
+      "x": 490,
+      "y": 372,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "ground",
+      "type": "netLabel",
+      "x": 873,
+      "y": 311.12,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "left",
+        "compact": true
+      }
+    },
+    {
+      "id": "lcd-5v",
+      "type": "netLabel",
+      "x": 86,
+      "y": 290,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "lcd-gnd",
+      "type": "netLabel",
+      "x": 86,
+      "y": 256,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "backlight-5v",
+      "type": "netLabel",
+      "x": 491,
+      "y": 228,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "bottom",
+        "compact": true
+      }
+    },
+    {
+      "id": "backlight-gnd",
+      "type": "netLabel",
+      "x": 414,
+      "y": 276,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "left",
+        "compact": true
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "power-launchpad",
+      "from": "mcu:5V",
+      "to": "vbus:NET",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 582,
+          "y": 323.12
+        },
+        {
+          "x": 582,
+          "y": 384
+        }
+      ]
+    },
+    {
+      "id": "ground-launchpad",
+      "from": "mcu:GND.1",
+      "to": "ground:NET",
+      "color": "#8395ac",
+      "points": []
+    },
+    {
+      "id": "power-lcd",
+      "from": "lcd:VCC",
+      "to": "VR1:VCC",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 199.61,
+          "y": 337
+        },
+        {
+          "x": 199.61010189448822,
+          "y": 337
+        }
+      ]
+    },
+    {
+      "id": "power-label",
+      "from": "lcd-5v:NET",
+      "to": "lcd:VCC",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 199.61,
+          "y": 302
+        }
+      ]
+    },
+    {
+      "id": "ground-lcd",
+      "from": "lcd:GND",
+      "to": "lcd-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 186.65,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "ground-rw",
+      "from": "lcd:RW",
+      "to": "lcd:GND",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 238.49,
+          "y": 268
+        },
+        {
+          "x": 186.65,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "ground-pot",
+      "from": "VR1:GND",
+      "to": "lcd-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 225.5301018944882,
+          "y": 414
+        },
+        {
+          "x": 168,
+          "y": 414
+        },
+        {
+          "x": 168,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "contrast",
+      "from": "VR1:OUT",
+      "to": "lcd:VO",
+      "color": "#e2e8f0",
+      "points": [
+        {
+          "x": 212.5701018944882,
+          "y": 365
+        },
+        {
+          "x": 212.57000000000002,
+          "y": 365
+        }
+      ]
+    },
+    {
+      "id": "backlight-power",
+      "from": "backlight-5v:NET",
+      "to": "R1:2",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 527,
+          "y": 260.62818445
+        }
+      ]
+    },
+    {
+      "id": "backlight-anode",
+      "from": "R1:1",
+      "to": "lcd:A",
+      "color": "#f97316",
+      "points": [
+        {
+          "x": 368.09000000000003,
+          "y": 260.62818445
+        }
+      ]
+    },
+    {
+      "id": "backlight-cathode",
+      "from": "lcd:K",
+      "to": "backlight-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 381.05,
+          "y": 288
+        }
+      ]
+    },
+    {
+      "id": "rs",
+      "from": "mcu:PB0",
+      "to": "lcd:RS",
+      "color": "#a78bfa",
+      "points": [
+        {
+          "x": 225.53,
+          "y": 349.04
+        }
+      ]
+    },
+    {
+      "id": "enable",
+      "from": "mcu:PB1",
+      "to": "lcd:E",
+      "color": "#f59e0b",
+      "points": [
+        {
+          "x": 251.45000000000002,
+          "y": 362
+        }
+      ]
+    },
+    {
+      "id": "data-4",
+      "from": "mcu:PB4",
+      "to": "lcd:D4",
+      "color": "#14b8a6",
+      "points": [
+        {
+          "x": 316.25,
+          "y": 400.88
+        }
+      ]
+    },
+    {
+      "id": "data-5",
+      "from": "mcu:PB5",
+      "to": "lcd:D5",
+      "color": "#3b82f6",
+      "points": [
+        {
+          "x": 329.21000000000004,
+          "y": 336.08000000000004
+        }
+      ]
+    },
+    {
+      "id": "data-6",
+      "from": "mcu:PB6",
+      "to": "lcd:D6",
+      "color": "#22c55e",
+      "points": [
+        {
+          "x": 897,
+          "y": 400.88
+        },
+        {
+          "x": 897,
+          "y": 156
+        },
+        {
+          "x": 560,
+          "y": 156
+        },
+        {
+          "x": 560,
+          "y": 321
+        },
+        {
+          "x": 342.17,
+          "y": 321
+        }
+      ]
+    },
+    {
+      "id": "data-7",
+      "from": "mcu:PB7",
+      "to": "lcd:D7",
+      "color": "#ec4899",
+      "points": [
+        {
+          "x": 880,
+          "y": 387.91999999999996
+        },
+        {
+          "x": 880,
+          "y": 178
+        },
+        {
+          "x": 578,
+          "y": 178
+        },
+        {
+          "x": 578,
+          "y": 307
+        },
+        {
+          "x": 355.13000000000005,
+          "y": 307
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "moisture": 45,
+    "threshold": 35,
+    "pot": 60,
+    "pressed": false,
+    "probe": "PF1",
+    "tracePins": [
+      "PF2",
+      "PF3",
+      "PF4"
+    ]
+  },
+  "language": "c",
+  "files": [],
+  "firmware": {
+    "format": "tiva-bin",
+    "board": "ek-tm4c123gxl",
+    "payload": "Q0ZUSVZBMQBlay10bTRjMTIzZ3hsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAABiDGZ2AAAAAAAAAAAAgAAgSQcAAEUHAABFBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABFBwAARQcAAEUHAABFBwAARQcAAEUHAABFBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABFBwAARQcAAEUHAABFBwAAAAAAAEUHAAAAAAAARQcAAAAAAABFBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARQcAAAAAAAAAAAAAAAAAAAAAAABFBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARQcAAEUHAABFBwAARQcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEUHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABFBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPC1gbBF8gAExPIABAVGIEYBIQAiAPAN+gXw8AIgRvAhAPAH+iBGAiECIgDwAvoA8OL5SfaBdsHyXmag+wYBb/ABBwfqUUAA8Nz5IEYCIQAiAPDv+SgBwrIgRvAhAPDp+SBGAiECIgDw5PkA8MT5oPsGAQfqUUAA8MT5IEYCIQAiAPDX+QDwt/mg+wYBiAwyIUhDAbC96PBAAPCzubC1RfIABMTyAAQFRiBGASEAIgDwwPkF8PACIEbwIQDwuvkgRgIhAiIA8LX5APCV+Un2gXXB8l5loPsFAW/wAQAA6lFAAPCP+SBGAiEAIgDwovkA8IL5oPsFAYgMMiFIQ73osEAA8H+58LWBsEXyAATE8gAEBUYgRgEhASIA8Iv5BfDwAiBG8CEA8IX5IEYCIQIiAPCA+QDwYPlJ9oF2wfJeZqD7BgFv8AEHB+pRQADwWvkgRgIhACIA8G35KAHCsiBG8CEA8Gf5IEYCIQIiAPBi+QDwQvmg+wYBB+pRQADwQvkgRgIhACIA8FX5APA1+aD7BgGIDDIhSEMBsL3o8EAA8DG5gLUBIP/3LP8A8CX5QfbxEcDydlGg+wEBb/ABAADqURC96IBAAPAdubC1APAU+UH28RTA8nZUoPsEAYgJMiFIQwDwD/kwIP/3Wf8A8AT5oPsEAYgJAOuAAADwA/kwIP/3Tf8A8Pj4oPsEAYgJAOuAAADw9/gwIP/3Qf8A8Oz4SfaBdMHyXmSg+wQBiAyWJWhDAPDn+CAg//cx/wDw3Pig+wQBiAxoQwDw3PgoIP/32P4MIP/31f4GIP/30v696LBA//eev4SwQPYBBM/yAAQgRgDwovggRgDwr/gAKPrQTPIACsTyAAqq9eBA8yEA8Lz4//ea/0/0FlAA8Nr4QPLEcMDyAAAN8QQJDMhJRgzBAHgIcIAg//ek/jEgASTAsv/3If8Z+AQAATQAKPfRwCD/95f+QPLNdVUgASTA8gAFAL/Asv/3D/8oXQE0Cyz40UDy2HcJ8QEIACXA8gAHACYAv1BGs0YsRgDwnPgAKPjUACYjKE/wIwXz0CooFdHAIP/3b/4AICAhAL8ERsiy//fq/jkZYBxJeBAo9tHAIP/3YP4qJV5G3OcAv+GyKikp0CMpJUZeRtTRC/EBBgguT/AjBQn4CwDM0YAg//dK/p34BABERjCxwLL/98X+FPgBCwAo+NEAJBn4BBBQRgDwVfgBNAgs99FQRgohAPBO+AgmACWu5wAlCiheRqrQDSheRqfQwLL/96f+w+dA9uZzAPAfAQAKwPJAA2PzHyABIgNoAvoB8RlDAWBwR0D26nIBCsDyQAJi8x8hCWgA8B8AIfoA8ADwAQBwR0DyAADC8gAAAGhwR0Ae/dFwR9D4ICSKQ8D4ICTQ+CglikPA+Cgl0PgAJApDwPgAJND4HCURQ8D4HBVwR0D4ISBwR4Jpkgb81AFgcEeBackGVL8AaE/w/zBwR07yCGHE8g8BCmkBI0LwAQIKYQpoQvABAgpgRPIcUcTyAAEKaWPzAwIKYQppY/MHEgphUfj8LELwAwJB+Pwsymgi8AMCymAKaELwAwIKYMixQPIAAcLyAAEJaEzyJAKJAAHrUAGx+/DwxPIAAgAjgQkA8D8A02ARYFBgYCCQYEDyATDQYHBH1NT+59TUQPIEAEDyAAHC8gAAwvIAAYFCDdJA8vxxQPIAAsDyAAHC8gACUfgEO0L4BDuCQvnTQPIEAEDyBAHC8gAAwvIAAYFCBdIAIgC/QfgEK4FC+9NO9ohQzvIAAAFoQfRwAQFgQW9B8IBxQWdB8gAAzvIAAAEhAWD/94j+/ufU1DEyOjM0OjU2AFVBUlQgaGF6aXIAICAgICAgICAgICAgICAgIAAAAACA+v9/AQAAAM7//38BAAAAACT0AA==",
+    "source": "#include <cf_hal.h>\n#include <stdint.h>\r\n#include <stdbool.h>\r\n#include \"inc/hw_memmap.h\"\r\n#include \"driverlib/sysctl.h\"\r\n#include \"driverlib/gpio.h\"\r\n\r\nvoid Delay_ms(uint32_t ms){\r\n    uint32_t a;\r\n    a = SysCtlClockGet();\r\n    SysCtlDelay((a/3000)*ms);\r\n}\r\n\r\nvoid Delay_us(uint32_t us){\r\n    uint32_t a;\r\n    a = SysCtlClockGet();\r\n    SysCtlDelay((a/3000000)*us);\r\n}\r\n\r\nvoid LCD_Komut(uint8_t komut){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\r\n\r\n    // ust 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n\r\n    // alt 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (komut & 0x0F) << 4);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Yarim(uint8_t komut){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Karakter(char c){\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x01);\r\n\r\n    // ust 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, c & 0xF0);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n\r\n    // alt 4 bit\r\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (c & 0x0F) << 4);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\r\n    Delay_us(2);\r\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\r\n    Delay_us(50);\r\n}\r\n\r\nvoid LCD_Yazi(const char *s){\r\n    while (*s) {\r\n        LCD_Karakter(*s);\r\n        s++;\r\n    }\r\n}\r\n\r\nvoid LCD_Git(uint8_t satir, uint8_t sutun){\r\n    if (satir == 1){\r\n        LCD_Komut(0x80 + sutun);\r\n    }\r\n    else if (satir == 2){\r\n        LCD_Komut(0xC0 + sutun);\r\n    }\r\n}\r\n\r\nvoid LCD_Temizle(){\r\n    LCD_Komut(0x01);\r\n    Delay_ms(2);\r\n}\r\n\r\nvoid LCD_Baslat(){\r\n    Delay_ms(50);\r\n    LCD_Yarim(0x30);\r\n    Delay_ms(5);\r\n    LCD_Yarim(0x30);\r\n    Delay_ms(5);\r\n    LCD_Yarim(0x30);\r\n    Delay_us(150);\r\n\r\n    LCD_Yarim(0x20);\r\n    Delay_us(150);\r\n    LCD_Komut(0x28);\r\n    LCD_Komut(0x0C);\r\n    LCD_Komut(0x06);\r\n    LCD_Temizle();\r\n}\r\n\r\nint main(void){SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB); while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOB)){} GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE,0xf3); LCD_Baslat(); cf_uart_begin(9600); char buf[9]=\"12:34:56\"; unsigned idx=0; char mode=0; LCD_Git(1,0);LCD_Yazi(buf);LCD_Git(2,0);LCD_Yazi(\"UART hazir\"); for(;;){ int c=UARTCharGetNonBlocking(UART0_BASE); if(c<0)continue; if(c==35){mode=35;idx=0;}else if(c==42){mode=42;LCD_Git(2,0);LCD_Yazi(\"                \");LCD_Git(2,0);} else if(mode==35){buf[idx++]=(char)c;if(idx==8){LCD_Git(1,0);LCD_Yazi(buf);mode=0;for(unsigned i=0;i<8;i++)UARTCharPut(UART0_BASE,buf[i]);UARTCharPut(UART0_BASE,10);}}else if(mode==42){if(c==10||c==13)mode=0;else LCD_Karakter((char)c);}}}\n",
+    "sourceKey": "{\"board\":\"ek-tm4c123gxl\",\"language\":\"c\",\"core\":\"wirevo-tiva-c-0.1\",\"files\":[{\"name\":\"main.c\",\"content\":\"#include <cf_hal.h>\\n#include <stdint.h>\\r\\n#include <stdbool.h>\\r\\n#include \\\"inc/hw_memmap.h\\\"\\r\\n#include \\\"driverlib/sysctl.h\\\"\\r\\n#include \\\"driverlib/gpio.h\\\"\\r\\n\\r\\nvoid Delay_ms(uint32_t ms){\\r\\n    uint32_t a;\\r\\n    a = SysCtlClockGet();\\r\\n    SysCtlDelay((a/3000)*ms);\\r\\n}\\r\\n\\r\\nvoid Delay_us(uint32_t us){\\r\\n    uint32_t a;\\r\\n    a = SysCtlClockGet();\\r\\n    SysCtlDelay((a/3000000)*us);\\r\\n}\\r\\n\\r\\nvoid LCD_Komut(uint8_t komut){\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\\r\\n\\r\\n    // ust 4 bit\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n\\r\\n    // alt 4 bit\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (komut & 0x0F) << 4);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n    Delay_us(50);\\r\\n}\\r\\n\\r\\nvoid LCD_Yarim(uint8_t komut){\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n    Delay_us(50);\\r\\n}\\r\\n\\r\\nvoid LCD_Karakter(char c){\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x01);\\r\\n\\r\\n    // ust 4 bit\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, c & 0xF0);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n\\r\\n    // alt 4 bit\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (c & 0x0F) << 4);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\r\\n    Delay_us(2);\\r\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\r\\n    Delay_us(50);\\r\\n}\\r\\n\\r\\nvoid LCD_Yazi(const char *s){\\r\\n    while (*s) {\\r\\n        LCD_Karakter(*s);\\r\\n        s++;\\r\\n    }\\r\\n}\\r\\n\\r\\nvoid LCD_Git(uint8_t satir, uint8_t sutun){\\r\\n    if (satir == 1){\\r\\n        LCD_Komut(0x80 + sutun);\\r\\n    }\\r\\n    else if (satir == 2){\\r\\n        LCD_Komut(0xC0 + sutun);\\r\\n    }\\r\\n}\\r\\n\\r\\nvoid LCD_Temizle(){\\r\\n    LCD_Komut(0x01);\\r\\n    Delay_ms(2);\\r\\n}\\r\\n\\r\\nvoid LCD_Baslat(){\\r\\n    Delay_ms(50);\\r\\n    LCD_Yarim(0x30);\\r\\n    Delay_ms(5);\\r\\n    LCD_Yarim(0x30);\\r\\n    Delay_ms(5);\\r\\n    LCD_Yarim(0x30);\\r\\n    Delay_us(150);\\r\\n\\r\\n    LCD_Yarim(0x20);\\r\\n    Delay_us(150);\\r\\n    LCD_Komut(0x28);\\r\\n    LCD_Komut(0x0C);\\r\\n    LCD_Komut(0x06);\\r\\n    LCD_Temizle();\\r\\n}\\r\\n\\r\\nint main(void){SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB); while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOB)){} GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE,0xf3); LCD_Baslat(); cf_uart_begin(9600); char buf[9]=\\\"12:34:56\\\"; unsigned idx=0; char mode=0; LCD_Git(1,0);LCD_Yazi(buf);LCD_Git(2,0);LCD_Yazi(\\\"UART hazir\\\"); for(;;){ int c=UARTCharGetNonBlocking(UART0_BASE); if(c<0)continue; if(c==35){mode=35;idx=0;}else if(c==42){mode=42;LCD_Git(2,0);LCD_Yazi(\\\"                \\\");LCD_Git(2,0);} else if(mode==35){buf[idx++]=(char)c;if(idx==8){LCD_Git(1,0);LCD_Yazi(buf);mode=0;for(unsigned i=0;i<8;i++)UARTCharPut(UART0_BASE,buf[i]);UARTCharPut(UART0_BASE,10);}}else if(mode==42){if(c==10||c==13)mode=0;else LCD_Karakter((char)c);}}}\\n\"}]}"
+  }
+}
