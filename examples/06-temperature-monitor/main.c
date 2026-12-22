@@ -11,16 +11,18 @@
 #include "driverlib/timer.h"
 #include "driverlib/uart.h"
 #include "driverlib/pin_map.h"
-#include "driverlib/pwm.h"
 
 #include "lcd.h"
 
-#define FAN_PWM_HZ 1000u
-#define FAN_PWM_DIVIDER 16u
+uint32_t gelendata[8];
+volatile uint32_t ortalamadegerTs;
+volatile uint32_t ortalamadegerLm;
 
-static uint32_t fanPwmPeriod;
-static volatile uint32_t tempLm;
-static volatile uint32_t kesmeSayisi;
+volatile uint32_t tempTs;
+volatile uint32_t tempLm;
+
+volatile uint32_t kesmeSayisi = 0;
+volatile uint32_t timerSayisi = 0;
 
 char saat[9];
 char yazi[11];
@@ -101,6 +103,7 @@ void timerkesmesifonk(void)
 {
     TimerIntClear(TIMER0_BASE, TIMER_TIMA_TIMEOUT);
     ADCProcessorTrigger(ADC0_BASE, 0);
+    timerSayisi++;
 
     toplamSaniye++;
 
@@ -110,69 +113,28 @@ void timerkesmesifonk(void)
     }
 }
 
-void adckesme(void)
+void adckesme()
 {
-    uint32_t samples[4];
-    ADCSequenceDataGet(ADC0_BASE, 0, samples);
-    uint32_t average = (samples[0] + samples[1] + samples[2] + samples[3]) / 4u;
-
-    // LM35DZ: 10 mV/deg C, so millivolts equal tenths of a degree C.
-    tempLm = (average * 3300u + 2048u) / 4096u;
     kesmeSayisi++;
+    ADCSequenceDataGet(ADC0_BASE, 0, gelendata);
+    ortalamadegerTs = (gelendata[0] + gelendata[1] + gelendata[2] + gelendata[3]) / 4;
+    tempTs = (1475 - ((2475 * ortalamadegerTs) / 4096));
+
+    ortalamadegerLm = (gelendata[4] + gelendata[5] + gelendata[6] + gelendata[7]) / 4;
+    // LM35DZ: 10 mV/deg C, so millivolts equal tenths of a degree C.
+    // Round the 12-bit ADC reading using the nominal 3.3 V reference.
+    tempLm = (ortalamadegerLm * 3300u + 2048u) / 4096u;
     ADCIntClear(ADC0_BASE, 0);
-}
-
-static void FanPwmInit(void)
-{
-    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);
-    SysCtlPeripheralEnable(SYSCTL_PERIPH_PWM1);
-    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOF)) {}
-    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_PWM1)) {}
-
-    SysCtlPWMClockSet(SYSCTL_PWMDIV_16);
-    GPIOPinConfigure(GPIO_PF1_M1PWM5);
-    GPIOPinTypePWM(GPIO_PORTF_BASE, GPIO_PIN_1);
-
-    fanPwmPeriod = SysCtlClockGet() / FAN_PWM_DIVIDER / FAN_PWM_HZ;
-    PWMGenConfigure(PWM1_BASE, PWM_GEN_2, PWM_GEN_MODE_DOWN | PWM_GEN_MODE_NO_SYNC);
-    PWMGenPeriodSet(PWM1_BASE, PWM_GEN_2, fanPwmPeriod);
-    PWMOutputState(PWM1_BASE, PWM_OUT_5_BIT, false);
-    PWMGenEnable(PWM1_BASE, PWM_GEN_2);
-}
-
-static uint32_t FanDutyForTemperature(uint32_t temperatureTenths)
-{
-    // Duty at 30, 35, 40, 45, 50, 55 and 60 deg C.
-    static const uint8_t dutyCurve[] = {15, 20, 30, 45, 60, 75, 90};
-
-    if (temperatureTenths < 300u)
-        return 0;
-
-    uint32_t step = (temperatureTenths - 300u) / 50u;
-    if (step >= sizeof(dutyCurve))
-        step = sizeof(dutyCurve) - 1u;
-    return dutyCurve[step];
-}
-
-static void FanSetDuty(uint32_t duty)
-{
-    if (duty == 0u)
-    {
-        PWMOutputState(PWM1_BASE, PWM_OUT_5_BIT, false);
-        return;
-    }
-
-    PWMPulseWidthSet(PWM1_BASE, PWM_OUT_5, (fanPwmPeriod * duty) / 100u);
-    PWMOutputState(PWM1_BASE, PWM_OUT_5_BIT, true);
 }
 
 int main(void)
 {
-    uint32_t sonOlcum = 0;
+    uint32_t sonTimer = 0;
 
     SysCtlClockSet(SYSCTL_SYSDIV_4 | SYSCTL_USE_PLL | SYSCTL_XTAL_16MHZ | SYSCTL_OSC_MAIN);
 
-    FanPwmInit();
+    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);
+    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOF)) {}
 
     SysCtlPeripheralEnable(SYSCTL_PERIPH_ADC0);
     while (!SysCtlPeripheralReady(SYSCTL_PERIPH_ADC0)) {}
@@ -217,12 +179,17 @@ int main(void)
     TimerIntEnable(TIMER0_BASE, TIMER_TIMA_TIMEOUT);
     //
 
-    // Sample LM35DZ four times on PE3/AIN0.
+    // Dahili sicaklik sensoru ve harici LM35DZ
     ADCSequenceConfigure(ADC0_BASE, 0, ADC_TRIGGER_PROCESSOR, 0);
-    ADCSequenceStepConfigure(ADC0_BASE, 0, 0, ADC_CTL_CH0);
-    ADCSequenceStepConfigure(ADC0_BASE, 0, 1, ADC_CTL_CH0);
-    ADCSequenceStepConfigure(ADC0_BASE, 0, 2, ADC_CTL_CH0);
-    ADCSequenceStepConfigure(ADC0_BASE, 0, 3, ADC_CTL_CH0 | ADC_CTL_IE | ADC_CTL_END);
+
+    ADCSequenceStepConfigure(ADC0_BASE, 0, 0, ADC_CTL_TS);
+    ADCSequenceStepConfigure(ADC0_BASE, 0, 1, ADC_CTL_TS);
+    ADCSequenceStepConfigure(ADC0_BASE, 0, 2, ADC_CTL_TS);
+    ADCSequenceStepConfigure(ADC0_BASE, 0, 3, ADC_CTL_TS);     // Dahili sicaklik
+    ADCSequenceStepConfigure(ADC0_BASE, 0, 4, ADC_CTL_CH0);
+    ADCSequenceStepConfigure(ADC0_BASE, 0, 5, ADC_CTL_CH0);
+    ADCSequenceStepConfigure(ADC0_BASE, 0, 6, ADC_CTL_CH0);
+    ADCSequenceStepConfigure(ADC0_BASE, 0, 7, ADC_CTL_CH0 | ADC_CTL_IE | ADC_CTL_END);
 
     ADCSequenceEnable(ADC0_BASE, 0);
 
@@ -244,18 +211,19 @@ int main(void)
 
     while (1)
     {
-        if (kesmeSayisi != sonOlcum)
+        if (timerSayisi != sonTimer)
         {
-            sonOlcum = kesmeSayisi;
-            uint32_t sicaklikLm = tempLm;
-            uint32_t duty = FanDutyForTemperature(sicaklikLm);
-            FanSetDuty(duty);
+            sonTimer = timerSayisi;
 
-            LCD_Git(1, 9);
-            LCD_Yazi("FAN ");
-            LCD_Karakter(duty >= 10u ? '0' + duty / 10u : ' ');
-            LCD_Karakter('0' + duty % 10u);
-            LCD_Karakter('%');
+            uint32_t sicaklikTs = tempTs;
+            uint32_t sicaklikLm = tempLm;
+
+            LCD_Git(1, 11);
+            LCD_Karakter((sicaklikTs / 100) + '0');
+            LCD_Karakter(((sicaklikTs / 10) % 10) + '0');
+            LCD_Karakter(',');
+            LCD_Karakter((sicaklikTs % 10) + '0');
+            LCD_Yazi("C");
 
             LCD_Git(2, 10);
             LCD_Karakter(sicaklikLm >= 1000u ? '0' + (sicaklikLm / 1000u) : ' ');

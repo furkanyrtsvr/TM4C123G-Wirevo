@@ -1,0 +1,694 @@
+{
+  "schemaVersion": 4,
+  "name": "LM35DZ sıcaklık monitörü ve PWM fan",
+  "model": "custom",
+  "code": "#include <stdbool.h>\n#include <stdint.h>\n#include \"inc/hw_memmap.h\"\n#include \"inc/hw_types.h\"\n#include \"inc/hw_gpio.h\"\n#include \"driverlib/sysctl.h\"\n#include \"driverlib/adc.h\"\n#include \"driverlib/interrupt.h\"\n#include \"driverlib/gpio.h\"\n#include \"driverlib/timer.h\"\n#include \"driverlib/uart.h\"\n#include \"driverlib/pin_map.h\"\n#include \"wirevo-fan.h\"\n\n#include \"lcd.h\"\n\nstatic volatile uint32_t tempLm;\nstatic volatile uint32_t kesmeSayisi;\n\nchar saat[9];\nchar yazi[11];\nint i;\n\nvolatile uint32_t toplamSaniye = 0;\n\nuint32_t s;\nuint32_t d;\nuint32_t sn;\n\nvoid RxAl(void)\n{\n    char gelen;\n    int i;\n\n    if (UARTCharsAvail(UART0_BASE))\n    {\n        gelen = WirevoUartGet();\n\n        if (gelen == '#')\n        {\n            for (i = 0; i < 8; i++)\n                saat[i] = WirevoUartGet();\n\n            saat[8] = '\\0';\n\n            s = (saat[0] - '0') * 10 + (saat[1] - '0');\n            d = (saat[3] - '0') * 10 + (saat[4] - '0');\n            sn = (saat[6] - '0') * 10 + (saat[7] - '0');\n\n            toplamSaniye = s * 3600 + d * 60 + sn;\n        }\n        else if (gelen == '*')\n        {\n            i = 0;\n            gelen = WirevoUartGet();\n\n            while (gelen != '\\n' && gelen != '\\r')\n            {\n                if (i < 10)\n                {\n                    yazi[i] = gelen;\n                    i++;\n                }\n\n                gelen = WirevoUartGet();\n            }\n\n            yazi[i] = '\\0';\n\n            LCD_Git(2, 0);\n            LCD_Yazi(\"          \");\n            LCD_Git(2, 0);\n            LCD_Yazi(yazi);\n        }\n    }\n}\n\nvoid saatdevam(void)\n{\n    s = toplamSaniye / 3600;\n    d = (toplamSaniye / 60) % 60;\n    sn = toplamSaniye % 60;\n\n    LCD_Git(1, 0);\n    LCD_Karakter(s / 10 + '0');\n    LCD_Karakter(s % 10 + '0');\n    LCD_Karakter(':');\n    LCD_Karakter(d / 10 + '0');\n    LCD_Karakter(d % 10 + '0');\n    LCD_Karakter(':');\n    LCD_Karakter(sn / 10 + '0');\n    LCD_Karakter(sn % 10 + '0');\n}\n\nvoid timerkesmesifonk(void)\n{\n    TimerIntClear(TIMER0_BASE, TIMER_TIMA_TIMEOUT);\n    ADCProcessorTrigger(ADC0_BASE, 0);\n\n    toplamSaniye++;\n\n    if (toplamSaniye == 86400)\n    {\n        toplamSaniye = 0;\n    }\n}\n\nvoid adckesme(void)\n{\n    uint32_t samples[4];\n    ADCSequenceDataGet(ADC0_BASE, 0, samples);\n    uint32_t average = (samples[0] + samples[1] + samples[2] + samples[3]) / 4u;\n\n    // LM35DZ: 10 mV/deg C, so millivolts equal tenths of a degree C.\n    tempLm = (average * 3300u + 2048u) / 4096u;\n    kesmeSayisi++;\n    ADCIntClear(ADC0_BASE, 0);\n}\n\nstatic uint32_t FanDutyForTemperature(uint32_t temperatureTenths)\n{\n    // Duty at 30, 35, 40, 45, 50, 55 and 60 deg C.\n    static const uint8_t dutyCurve[] = {15, 20, 30, 45, 60, 75, 90};\n\n    if (temperatureTenths < 300u)\n        return 0;\n\n    uint32_t step = (temperatureTenths - 300u) / 50u;\n    if (step >= sizeof(dutyCurve))\n        step = sizeof(dutyCurve) - 1u;\n    return dutyCurve[step];\n}\n\nint main(void)\n{\n    uint32_t sonOlcum = 0;\n\n    SysCtlClockSet(SYSCTL_SYSDIV_5 | SYSCTL_USE_PLL | SYSCTL_XTAL_16MHZ | SYSCTL_OSC_MAIN);\n\n    FanPwmInit();\n\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_ADC0);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_ADC0)) {}\n\n    //ekran pinleri\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOB)) {}\n\n    GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE, 0xF3);\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF3, 0);\n    //\n\n    //Lm35dz\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOE);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOE)) {}\n    GPIOPinTypeADC(GPIO_PORTE_BASE, GPIO_PIN_3);\n    //\n\n    //UART\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_UART0);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_UART0)) {}\n\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOA);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOA)) {}\n    GPIOPinConfigure(GPIO_PA0_U0RX);\n    GPIOPinConfigure(GPIO_PA1_U0TX);\n\n    GPIOPinTypeUART(GPIO_PORTA_BASE, GPIO_PIN_0 | GPIO_PIN_1);\n    UARTConfigSetExpClk(UART0_BASE, SysCtlClockGet(), 9600, UART_CONFIG_WLEN_8 | UART_CONFIG_STOP_ONE | UART_CONFIG_PAR_NONE);\n\n    UARTEnable(UART0_BASE);\n    //\n\n    //timerkesmesi\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_TIMER0);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_TIMER0)) {}\n\n    TimerConfigure(TIMER0_BASE, TIMER_CFG_PERIODIC);\n    TimerLoadSet(TIMER0_BASE, TIMER_A, SysCtlClockGet() - 1);\n    TimerIntClear(TIMER0_BASE, TIMER_TIMA_TIMEOUT);\n    //\n\n    // Sample LM35DZ four times on PE3/AIN0.\n    ADCSequenceConfigure(ADC0_BASE, 0, ADC_TRIGGER_PROCESSOR, 0);\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 0, ADC_CTL_CH0);\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 1, ADC_CTL_CH0);\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 2, ADC_CTL_CH0);\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 3, ADC_CTL_CH0 | ADC_CTL_IE | ADC_CTL_END);\n\n    ADCSequenceEnable(ADC0_BASE, 0);\n\n    ADCIntClear(ADC0_BASE, 0);\n\n\n    TimerEnable(TIMER0_BASE, TIMER_A);\n\n    ADCProcessorTrigger(ADC0_BASE, 0);\n\n    WirevoDelay(SysCtlClockGet() / 30); // LCD acilis beklemesi (~100ms)\n    LCD_Baslat();\n    LCD_Temizle();\n\n    while (1)\n    {\n        WirevoFanService();\n        if (TimerIntStatus(TIMER0_BASE, false) & TIMER_TIMA_TIMEOUT)\n            timerkesmesifonk();\n        if (ADCIntStatus(ADC0_BASE, 0, false))\n            adckesme();\n\n        if (kesmeSayisi != sonOlcum)\n        {\n            sonOlcum = kesmeSayisi;\n            uint32_t sicaklikLm = tempLm;\n            uint32_t duty = FanDutyForTemperature(sicaklikLm);\n            FanSetDuty(duty);\n\n            LCD_Git(1, 9);\n            LCD_Yazi(\"FAN \");\n            LCD_Karakter(duty >= 10u ? '0' + duty / 10u : ' ');\n            LCD_Karakter('0' + duty % 10u);\n            LCD_Karakter('%');\n\n            LCD_Git(2, 10);\n            LCD_Karakter(sicaklikLm >= 1000u ? '0' + (sicaklikLm / 1000u) : ' ');\n            LCD_Karakter(((sicaklikLm / 100) % 10) + '0');\n            LCD_Karakter(((sicaklikLm / 10) % 10) + '0');\n            LCD_Karakter(',');\n            LCD_Karakter((sicaklikLm % 10) + '0');\n            LCD_Yazi(\"C\");\n\n            if (sicaklikLm >= 1000u)\n                UARTCharPut(UART0_BASE, '0' + (sicaklikLm / 1000u));\n            UARTCharPut(UART0_BASE, ((sicaklikLm / 100) % 10) + '0');\n            UARTCharPut(UART0_BASE, ((sicaklikLm / 10) % 10) + '0');\n            UARTCharPut(UART0_BASE, ',');\n            UARTCharPut(UART0_BASE, (sicaklikLm % 10) + '0');\n            UARTCharPut(UART0_BASE, 'C');\n            UARTCharPut(UART0_BASE, '\\n');\n\n            saatdevam();\n        }\n\n        RxAl();\n    }\n}\n",
+  "components": [
+    {
+      "id": "mcu",
+      "type": "board",
+      "x": 600,
+      "y": 200,
+      "rotation": 0,
+      "params": {
+        "model": "ek-tm4c123gxl"
+      }
+    },
+    {
+      "id": "lcd",
+      "type": "lcd16p",
+      "x": 80,
+      "y": 64,
+      "rotation": 0,
+      "params": {}
+    },
+    {
+      "id": "lm35",
+      "type": "lm35",
+      "x": 495,
+      "y": 448,
+      "rotation": 0,
+      "params": {
+        "temperature": 40
+      }
+    },
+    {
+      "id": "VR1",
+      "type": "pot",
+      "x": 162.669,
+      "y": 425,
+      "rotation": 180,
+      "params": {
+        "value": 18,
+        "ohms": 10000
+      }
+    },
+    {
+      "id": "R1",
+      "type": "resistor",
+      "x": 399,
+      "y": 253,
+      "rotation": 0,
+      "params": {
+        "ohms": 180
+      }
+    },
+    {
+      "id": "vbus",
+      "type": "netLabel",
+      "x": 490,
+      "y": 372,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "ground",
+      "type": "netLabel",
+      "x": 873,
+      "y": 311.12,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "left",
+        "compact": true
+      }
+    },
+    {
+      "id": "lcd-5v",
+      "type": "netLabel",
+      "x": 86,
+      "y": 290,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "lcd-gnd",
+      "type": "netLabel",
+      "x": 86,
+      "y": 256,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "backlight-5v",
+      "type": "netLabel",
+      "x": 491,
+      "y": 228,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "bottom",
+        "compact": true
+      }
+    },
+    {
+      "id": "backlight-gnd",
+      "type": "netLabel",
+      "x": 414,
+      "y": 276,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "left",
+        "compact": true
+      }
+    },
+    {
+      "id": "lm35-5v",
+      "type": "netLabel",
+      "x": 451,
+      "y": 562,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "top",
+        "compact": true
+      }
+    },
+    {
+      "id": "lm35-gnd",
+      "type": "netLabel",
+      "x": 516,
+      "y": 562,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "top",
+        "compact": true
+      }
+    },
+    {
+      "id": "FAN1",
+      "type": "fan5v",
+      "x": 1000,
+      "y": 176,
+      "rotation": 0,
+      "params": {
+        "voltage": 5,
+        "currentMa": 100,
+        "rpm": 5000
+      }
+    },
+    {
+      "id": "Q1",
+      "type": "mosfet",
+      "x": 1030,
+      "y": 371,
+      "rotation": 0,
+      "params": {
+        "gateOn": 2.5,
+        "rds": 0.05,
+        "bodyVf": 0.7
+      }
+    },
+    {
+      "id": "fan-5v",
+      "type": "netLabel",
+      "x": 945,
+      "y": 320,
+      "rotation": 0,
+      "params": {
+        "name": "5V",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "fan-gnd",
+      "type": "netLabel",
+      "x": 1130,
+      "y": 565,
+      "rotation": 0,
+      "params": {
+        "name": "GND",
+        "side": "right",
+        "compact": true
+      }
+    },
+    {
+      "id": "R_GATE",
+      "type": "resistor",
+      "x": 904,
+      "y": 486,
+      "rotation": 0,
+      "params": {
+        "ohms": 100
+      }
+    },
+    {
+      "id": "R_PD",
+      "type": "resistor",
+      "x": 1079,
+      "y": 518,
+      "rotation": 0,
+      "params": {
+        "ohms": 10000
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "power-launchpad",
+      "from": "mcu:5V",
+      "to": "vbus:NET",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 582,
+          "y": 323.12
+        },
+        {
+          "x": 582,
+          "y": 384
+        }
+      ]
+    },
+    {
+      "id": "ground-launchpad",
+      "from": "mcu:GND.1",
+      "to": "ground:NET",
+      "color": "#8395ac",
+      "points": []
+    },
+    {
+      "id": "power-lcd",
+      "from": "lcd:VCC",
+      "to": "VR1:VCC",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 199.61,
+          "y": 337
+        },
+        {
+          "x": 199.61010189448822,
+          "y": 337
+        }
+      ]
+    },
+    {
+      "id": "power-label",
+      "from": "lcd-5v:NET",
+      "to": "lcd:VCC",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 199.61,
+          "y": 302
+        }
+      ]
+    },
+    {
+      "id": "ground-lcd",
+      "from": "lcd:GND",
+      "to": "lcd-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 186.65,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "ground-rw",
+      "from": "lcd:RW",
+      "to": "lcd:GND",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 238.49,
+          "y": 268
+        },
+        {
+          "x": 186.65,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "ground-pot",
+      "from": "VR1:GND",
+      "to": "lcd-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 225.5301018944882,
+          "y": 414
+        },
+        {
+          "x": 168,
+          "y": 414
+        },
+        {
+          "x": 168,
+          "y": 268
+        }
+      ]
+    },
+    {
+      "id": "contrast",
+      "from": "VR1:OUT",
+      "to": "lcd:VO",
+      "color": "#e2e8f0",
+      "points": [
+        {
+          "x": 212.5701018944882,
+          "y": 365
+        },
+        {
+          "x": 212.57000000000002,
+          "y": 365
+        }
+      ]
+    },
+    {
+      "id": "backlight-power",
+      "from": "backlight-5v:NET",
+      "to": "R1:2",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 527,
+          "y": 260.62818445
+        }
+      ]
+    },
+    {
+      "id": "backlight-anode",
+      "from": "R1:1",
+      "to": "lcd:A",
+      "color": "#f97316",
+      "points": [
+        {
+          "x": 368.09000000000003,
+          "y": 260.62818445
+        }
+      ]
+    },
+    {
+      "id": "backlight-cathode",
+      "from": "lcd:K",
+      "to": "backlight-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 381.05,
+          "y": 288
+        }
+      ]
+    },
+    {
+      "id": "rs",
+      "from": "mcu:PB0",
+      "to": "lcd:RS",
+      "color": "#a78bfa",
+      "points": [
+        {
+          "x": 225.53,
+          "y": 349.04
+        }
+      ]
+    },
+    {
+      "id": "enable",
+      "from": "mcu:PB1",
+      "to": "lcd:E",
+      "color": "#f59e0b",
+      "points": [
+        {
+          "x": 251.45000000000002,
+          "y": 362
+        }
+      ]
+    },
+    {
+      "id": "data-4",
+      "from": "mcu:PB4",
+      "to": "lcd:D4",
+      "color": "#14b8a6",
+      "points": [
+        {
+          "x": 316.25,
+          "y": 400.88
+        }
+      ]
+    },
+    {
+      "id": "data-5",
+      "from": "mcu:PB5",
+      "to": "lcd:D5",
+      "color": "#3b82f6",
+      "points": [
+        {
+          "x": 329.21000000000004,
+          "y": 336.08000000000004
+        }
+      ]
+    },
+    {
+      "id": "data-6",
+      "from": "mcu:PB6",
+      "to": "lcd:D6",
+      "color": "#22c55e",
+      "points": [
+        {
+          "x": 897,
+          "y": 400.88
+        },
+        {
+          "x": 897,
+          "y": 156
+        },
+        {
+          "x": 560,
+          "y": 156
+        },
+        {
+          "x": 560,
+          "y": 321
+        },
+        {
+          "x": 342.17,
+          "y": 321
+        }
+      ]
+    },
+    {
+      "id": "data-7",
+      "from": "mcu:PB7",
+      "to": "lcd:D7",
+      "color": "#ec4899",
+      "points": [
+        {
+          "x": 880,
+          "y": 387.91999999999996
+        },
+        {
+          "x": 880,
+          "y": 178
+        },
+        {
+          "x": 578,
+          "y": 178
+        },
+        {
+          "x": 578,
+          "y": 307
+        },
+        {
+          "x": 355.13000000000005,
+          "y": 307
+        }
+      ]
+    },
+    {
+      "id": "lm35-power",
+      "from": "lm35:VCC",
+      "to": "lm35-5v:NET",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 506.34,
+          "y": 544
+        },
+        {
+          "x": 487,
+          "y": 544
+        }
+      ]
+    },
+    {
+      "id": "lm35-ground",
+      "from": "lm35:GND",
+      "to": "lm35-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 532.26,
+          "y": 544
+        },
+        {
+          "x": 552,
+          "y": 544
+        }
+      ]
+    },
+    {
+      "id": "lm35-output",
+      "from": "mcu:PE3",
+      "to": "lm35:OUT",
+      "color": "#38bdf8",
+      "points": [
+        {
+          "x": 568,
+          "y": 426.8
+        },
+        {
+          "x": 568,
+          "y": 532
+        },
+        {
+          "x": 519.3,
+          "y": 532
+        }
+      ]
+    },
+    {
+      "id": "fan-vbus",
+      "from": "FAN1:P",
+      "to": "fan-5v:NET",
+      "color": "#ef5350",
+      "points": [
+        {
+          "x": 1063.72,
+          "y": 332
+        }
+      ]
+    },
+    {
+      "id": "fan-drain",
+      "from": "FAN1:N",
+      "to": "Q1:D",
+      "color": "#f97316",
+      "points": [
+        {
+          "x": 1076.68,
+          "y": 347
+        },
+        {
+          "x": 1111,
+          "y": 347
+        },
+        {
+          "x": 1111,
+          "y": 499
+        },
+        {
+          "x": 1062.4,
+          "y": 499
+        }
+      ]
+    },
+    {
+      "id": "fan-pwm",
+      "from": "mcu:PF1",
+      "to": "R_GATE:1",
+      "color": "#22d3ee",
+      "points": [
+        {
+          "x": 592,
+          "y": 439.76
+        },
+        {
+          "x": 592,
+          "y": 573
+        },
+        {
+          "x": 886,
+          "y": 573
+        },
+        {
+          "x": 886,
+          "y": 493.62818445
+        }
+      ]
+    },
+    {
+      "id": "fan-gate",
+      "from": "R_GATE:2",
+      "to": "Q1:G",
+      "color": "#22d3ee",
+      "points": [
+        {
+          "x": 1049.44,
+          "y": 493.62818445
+        }
+      ]
+    },
+    {
+      "id": "fan-pulldown",
+      "from": "Q1:G",
+      "to": "R_PD:1",
+      "color": "#22d3ee",
+      "points": [
+        {
+          "x": 1049.44,
+          "y": 525.62818445
+        }
+      ]
+    },
+    {
+      "id": "fan-pd-return",
+      "from": "R_PD:2",
+      "to": "fan-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 1221,
+          "y": 525.62818445
+        },
+        {
+          "x": 1221,
+          "y": 577
+        }
+      ]
+    },
+    {
+      "id": "fan-source",
+      "from": "Q1:S",
+      "to": "fan-gnd:NET",
+      "color": "#8395ac",
+      "points": [
+        {
+          "x": 1075.36,
+          "y": 510
+        },
+        {
+          "x": 1252,
+          "y": 510
+        },
+        {
+          "x": 1252,
+          "y": 577
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "moisture": 45,
+    "threshold": 35,
+    "pot": 60,
+    "pressed": false,
+    "probe": "PF1",
+    "tracePins": [
+      "PF2",
+      "PF3",
+      "PF4"
+    ]
+  },
+  "language": "c",
+  "files": [
+    {
+      "name": "lcd.c",
+      "content": "#include <stdbool.h>\n#include <stdint.h>\n#include \"inc/hw_memmap.h\"\n#include \"driverlib/sysctl.h\"\n#include \"driverlib/gpio.h\"\n#include \"lcd.h\"\n#include \"wirevo-fan.h\"\n\nvoid Delay_ms(uint32_t ms){\n    uint32_t a;\n    a = SysCtlClockGet();\n    WirevoDelay((a/3000)*ms);\n}\n\nvoid Delay_us(uint32_t us){\n    uint32_t a;\n    a = SysCtlClockGet();\n    WirevoDelay((a/3000000)*us);\n}\n\nvoid LCD_Komut(uint8_t komut){\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\n\n    // ust 4 bit\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\n    Delay_us(2);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\n\n    // alt 4 bit\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (komut & 0x0F) << 4);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\n    Delay_us(2);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\n    Delay_us(50);\n}\n\nvoid LCD_Yarim(uint8_t komut){\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\n    Delay_us(2);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\n    Delay_us(50);\n}\n\nvoid LCD_Karakter(char c){\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x01);\n\n    // ust 4 bit\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, c & 0xF0);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\n    Delay_us(2);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\n\n    // alt 4 bit\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (c & 0x0F) << 4);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\n    Delay_us(2);\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\n    Delay_us(50);\n}\n\nvoid LCD_Yazi(const char *s){\n    while (*s) {\n        LCD_Karakter(*s);\n        s++;\n    }\n}\n\nvoid LCD_Git(uint8_t satir, uint8_t sutun){\n    if (satir == 1){\n        LCD_Komut(0x80 + sutun);\n    }\n    else if (satir == 2){\n        LCD_Komut(0xC0 + sutun);\n    }\n}\n\nvoid LCD_Temizle(){\n    LCD_Komut(0x01);\n    Delay_ms(2);\n}\n\nvoid LCD_Baslat(){\n    Delay_ms(50);\n    LCD_Yarim(0x30);\n    Delay_ms(5);\n    LCD_Yarim(0x30);\n    Delay_ms(5);\n    LCD_Yarim(0x30);\n    Delay_us(150);\n\n    LCD_Yarim(0x20);\n    Delay_us(150);\n    LCD_Komut(0x28);\n    LCD_Komut(0x0C);\n    LCD_Komut(0x06);\n    LCD_Temizle();\n}\n"
+    },
+    {
+      "name": "lcd.h",
+      "content": "#ifndef LCD_H\n#define LCD_H\n\n#include <stdint.h>\n\nvoid Delay_ms(uint32_t ms);\nvoid Delay_us(uint32_t us);\nvoid LCD_Komut(uint8_t komut);\nvoid LCD_Yarim(uint8_t komut);\nvoid LCD_Karakter(char c);\nvoid LCD_Yazi(const char *s);\nvoid LCD_Git(uint8_t satir, uint8_t sutun);\nvoid LCD_Temizle(void);\nvoid LCD_Baslat(void);\n\n#endif\n"
+    },
+    {
+      "name": "wirevo-fan.h",
+      "content": "#ifndef WIREVO_FAN_H\n#define WIREVO_FAN_H\n\n#include <stdint.h>\n\nvoid FanPwmInit(void);\nvoid FanSetDuty(uint32_t duty);\nvoid WirevoFanService(void);\nvoid WirevoDelay(uint32_t delayLoops);\nint32_t WirevoUartGet(void);\n\n#endif\n"
+    },
+    {
+      "name": "wirevo-fan.c",
+      "content": "#include \"wirevo-fan.h\"\n#include <stdbool.h>\n#include \"inc/hw_memmap.h\"\n#include \"inc/hw_types.h\"\n#include \"driverlib/gpio.h\"\n#include \"driverlib/sysctl.h\"\n#include \"driverlib/uart.h\"\n\n// Wirevo web profile: use PF1 GPIO and the emulated cycle counter.\n#define CYCLE_COUNT HWREG(0xe0001004u)\n#define FAN_PWM_HZ 100u\n\nstatic uint32_t periodCycles;\nstatic uint32_t phaseStart;\nstatic uint32_t onCycles;\nstatic bool outputHigh;\n\nvoid FanPwmInit(void)\n{\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOF)) {}\n    GPIOPinTypeGPIOOutput(GPIO_PORTF_BASE, GPIO_PIN_1);\n    GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, 0);\n    periodCycles = SysCtlClockGet() / FAN_PWM_HZ;\n    phaseStart = CYCLE_COUNT;\n}\n\nvoid WirevoFanService(void)\n{\n    uint32_t elapsed = CYCLE_COUNT - phaseStart;\n    if (elapsed >= periodCycles)\n    {\n        uint32_t phase = elapsed % periodCycles;\n        phaseStart += elapsed - phase;\n        elapsed = phase;\n    }\n\n    bool high = elapsed < onCycles;\n    if (high != outputHigh)\n    {\n        outputHigh = high;\n        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, high ? GPIO_PIN_1 : 0);\n    }\n}\n\nvoid FanSetDuty(uint32_t duty)\n{\n    onCycles = (periodCycles * duty) / 100u;\n    WirevoFanService();\n}\n\nvoid WirevoDelay(uint32_t delayLoops)\n{\n    uint32_t start = CYCLE_COUNT;\n    while ((uint32_t)(CYCLE_COUNT - start) < delayLoops * 3u)\n        WirevoFanService();\n}\n\nint32_t WirevoUartGet(void)\n{\n    int32_t c;\n    while ((c = UARTCharGetNonBlocking(UART0_BASE)) < 0)\n        WirevoFanService();\n    return c;\n}\n"
+    }
+  ],
+  "firmware": {
+    "format": "tiva-bin",
+    "payload": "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",
+    "flashBytes": 4080,
+    "staticRamBytes": 65,
+    "stderr": [
+      "Tiva C17 SDK · otomatik başlıklar: cf_hal.h, driverlib/adc.h, driverlib/gpio.h, driverlib/interrupt.h, driverlib/pin_map.h, driverlib/sysctl.h, driverlib/timer.h, driverlib/uart.h, inc/hw_gpio.h, inc/hw_memmap.h, inc/hw_types.h, stdbool.h, stdint.h\n"
+    ],
+    "board": "ek-tm4c123gxl",
+    "source": "#include <stdbool.h>\n#include <stdint.h>\n#include \"inc/hw_memmap.h\"\n#include \"inc/hw_types.h\"\n#include \"inc/hw_gpio.h\"\n#include \"driverlib/sysctl.h\"\n#include \"driverlib/adc.h\"\n#include \"driverlib/interrupt.h\"\n#include \"driverlib/gpio.h\"\n#include \"driverlib/timer.h\"\n#include \"driverlib/uart.h\"\n#include \"driverlib/pin_map.h\"\n#include \"wirevo-fan.h\"\n\n#include \"lcd.h\"\n\nstatic volatile uint32_t tempLm;\nstatic volatile uint32_t kesmeSayisi;\n\nchar saat[9];\nchar yazi[11];\nint i;\n\nvolatile uint32_t toplamSaniye = 0;\n\nuint32_t s;\nuint32_t d;\nuint32_t sn;\n\nvoid RxAl(void)\n{\n    char gelen;\n    int i;\n\n    if (UARTCharsAvail(UART0_BASE))\n    {\n        gelen = WirevoUartGet();\n\n        if (gelen == '#')\n        {\n            for (i = 0; i < 8; i++)\n                saat[i] = WirevoUartGet();\n\n            saat[8] = '\\0';\n\n            s = (saat[0] - '0') * 10 + (saat[1] - '0');\n            d = (saat[3] - '0') * 10 + (saat[4] - '0');\n            sn = (saat[6] - '0') * 10 + (saat[7] - '0');\n\n            toplamSaniye = s * 3600 + d * 60 + sn;\n        }\n        else if (gelen == '*')\n        {\n            i = 0;\n            gelen = WirevoUartGet();\n\n            while (gelen != '\\n' && gelen != '\\r')\n            {\n                if (i < 10)\n                {\n                    yazi[i] = gelen;\n                    i++;\n                }\n\n                gelen = WirevoUartGet();\n            }\n\n            yazi[i] = '\\0';\n\n            LCD_Git(2, 0);\n            LCD_Yazi(\"          \");\n            LCD_Git(2, 0);\n            LCD_Yazi(yazi);\n        }\n    }\n}\n\nvoid saatdevam(void)\n{\n    s = toplamSaniye / 3600;\n    d = (toplamSaniye / 60) % 60;\n    sn = toplamSaniye % 60;\n\n    LCD_Git(1, 0);\n    LCD_Karakter(s / 10 + '0');\n    LCD_Karakter(s % 10 + '0');\n    LCD_Karakter(':');\n    LCD_Karakter(d / 10 + '0');\n    LCD_Karakter(d % 10 + '0');\n    LCD_Karakter(':');\n    LCD_Karakter(sn / 10 + '0');\n    LCD_Karakter(sn % 10 + '0');\n}\n\nvoid timerkesmesifonk(void)\n{\n    TimerIntClear(TIMER0_BASE, TIMER_TIMA_TIMEOUT);\n    ADCProcessorTrigger(ADC0_BASE, 0);\n\n    toplamSaniye++;\n\n    if (toplamSaniye == 86400)\n    {\n        toplamSaniye = 0;\n    }\n}\n\nvoid adckesme(void)\n{\n    uint32_t samples[4];\n    ADCSequenceDataGet(ADC0_BASE, 0, samples);\n    uint32_t average = (samples[0] + samples[1] + samples[2] + samples[3]) / 4u;\n\n    // LM35DZ: 10 mV/deg C, so millivolts equal tenths of a degree C.\n    tempLm = (average * 3300u + 2048u) / 4096u;\n    kesmeSayisi++;\n    ADCIntClear(ADC0_BASE, 0);\n}\n\nstatic uint32_t FanDutyForTemperature(uint32_t temperatureTenths)\n{\n    // Duty at 30, 35, 40, 45, 50, 55 and 60 deg C.\n    static const uint8_t dutyCurve[] = {15, 20, 30, 45, 60, 75, 90};\n\n    if (temperatureTenths < 300u)\n        return 0;\n\n    uint32_t step = (temperatureTenths - 300u) / 50u;\n    if (step >= sizeof(dutyCurve))\n        step = sizeof(dutyCurve) - 1u;\n    return dutyCurve[step];\n}\n\nint main(void)\n{\n    uint32_t sonOlcum = 0;\n\n    SysCtlClockSet(SYSCTL_SYSDIV_5 | SYSCTL_USE_PLL | SYSCTL_XTAL_16MHZ | SYSCTL_OSC_MAIN);\n\n    FanPwmInit();\n\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_ADC0);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_ADC0)) {}\n\n    //ekran pinleri\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOB)) {}\n\n    GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE, 0xF3);\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF3, 0);\n    //\n\n    //Lm35dz\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOE);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOE)) {}\n    GPIOPinTypeADC(GPIO_PORTE_BASE, GPIO_PIN_3);\n    //\n\n    //UART\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_UART0);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_UART0)) {}\n\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOA);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOA)) {}\n    GPIOPinConfigure(GPIO_PA0_U0RX);\n    GPIOPinConfigure(GPIO_PA1_U0TX);\n\n    GPIOPinTypeUART(GPIO_PORTA_BASE, GPIO_PIN_0 | GPIO_PIN_1);\n    UARTConfigSetExpClk(UART0_BASE, SysCtlClockGet(), 9600, UART_CONFIG_WLEN_8 | UART_CONFIG_STOP_ONE | UART_CONFIG_PAR_NONE);\n\n    UARTEnable(UART0_BASE);\n    //\n\n    //timerkesmesi\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_TIMER0);\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_TIMER0)) {}\n\n    TimerConfigure(TIMER0_BASE, TIMER_CFG_PERIODIC);\n    TimerLoadSet(TIMER0_BASE, TIMER_A, SysCtlClockGet() - 1);\n    TimerIntClear(TIMER0_BASE, TIMER_TIMA_TIMEOUT);\n    //\n\n    // Sample LM35DZ four times on PE3/AIN0.\n    ADCSequenceConfigure(ADC0_BASE, 0, ADC_TRIGGER_PROCESSOR, 0);\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 0, ADC_CTL_CH0);\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 1, ADC_CTL_CH0);\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 2, ADC_CTL_CH0);\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 3, ADC_CTL_CH0 | ADC_CTL_IE | ADC_CTL_END);\n\n    ADCSequenceEnable(ADC0_BASE, 0);\n\n    ADCIntClear(ADC0_BASE, 0);\n\n\n    TimerEnable(TIMER0_BASE, TIMER_A);\n\n    ADCProcessorTrigger(ADC0_BASE, 0);\n\n    WirevoDelay(SysCtlClockGet() / 30); // LCD acilis beklemesi (~100ms)\n    LCD_Baslat();\n    LCD_Temizle();\n\n    while (1)\n    {\n        WirevoFanService();\n        if (TimerIntStatus(TIMER0_BASE, false) & TIMER_TIMA_TIMEOUT)\n            timerkesmesifonk();\n        if (ADCIntStatus(ADC0_BASE, 0, false))\n            adckesme();\n\n        if (kesmeSayisi != sonOlcum)\n        {\n            sonOlcum = kesmeSayisi;\n            uint32_t sicaklikLm = tempLm;\n            uint32_t duty = FanDutyForTemperature(sicaklikLm);\n            FanSetDuty(duty);\n\n            LCD_Git(1, 9);\n            LCD_Yazi(\"FAN \");\n            LCD_Karakter(duty >= 10u ? '0' + duty / 10u : ' ');\n            LCD_Karakter('0' + duty % 10u);\n            LCD_Karakter('%');\n\n            LCD_Git(2, 10);\n            LCD_Karakter(sicaklikLm >= 1000u ? '0' + (sicaklikLm / 1000u) : ' ');\n            LCD_Karakter(((sicaklikLm / 100) % 10) + '0');\n            LCD_Karakter(((sicaklikLm / 10) % 10) + '0');\n            LCD_Karakter(',');\n            LCD_Karakter((sicaklikLm % 10) + '0');\n            LCD_Yazi(\"C\");\n\n            if (sicaklikLm >= 1000u)\n                UARTCharPut(UART0_BASE, '0' + (sicaklikLm / 1000u));\n            UARTCharPut(UART0_BASE, ((sicaklikLm / 100) % 10) + '0');\n            UARTCharPut(UART0_BASE, ((sicaklikLm / 10) % 10) + '0');\n            UARTCharPut(UART0_BASE, ',');\n            UARTCharPut(UART0_BASE, (sicaklikLm % 10) + '0');\n            UARTCharPut(UART0_BASE, 'C');\n            UARTCharPut(UART0_BASE, '\\n');\n\n            saatdevam();\n        }\n\n        RxAl();\n    }\n}\n",
+    "sourceKey": "{\"board\":\"ek-tm4c123gxl\",\"language\":\"c\",\"core\":\"wirevo-tiva-c-0.1\",\"files\":[{\"name\":\"lcd.c\",\"content\":\"#include <stdbool.h>\\n#include <stdint.h>\\n#include \\\"inc/hw_memmap.h\\\"\\n#include \\\"driverlib/sysctl.h\\\"\\n#include \\\"driverlib/gpio.h\\\"\\n#include \\\"lcd.h\\\"\\n#include \\\"wirevo-fan.h\\\"\\n\\nvoid Delay_ms(uint32_t ms){\\n    uint32_t a;\\n    a = SysCtlClockGet();\\n    WirevoDelay((a/3000)*ms);\\n}\\n\\nvoid Delay_us(uint32_t us){\\n    uint32_t a;\\n    a = SysCtlClockGet();\\n    WirevoDelay((a/3000000)*us);\\n}\\n\\nvoid LCD_Komut(uint8_t komut){\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\\n\\n    // ust 4 bit\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\n    Delay_us(2);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\n\\n    // alt 4 bit\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (komut & 0x0F) << 4);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\n    Delay_us(2);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\n    Delay_us(50);\\n}\\n\\nvoid LCD_Yarim(uint8_t komut){\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x00);\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, komut & 0xF0);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\n    Delay_us(2);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\n    Delay_us(50);\\n}\\n\\nvoid LCD_Karakter(char c){\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_0, 0x01);\\n\\n    // ust 4 bit\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, c & 0xF0);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\n    Delay_us(2);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\n\\n    // alt 4 bit\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF0, (c & 0x0F) << 4);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x02);\\n    Delay_us(2);\\n    GPIOPinWrite(GPIO_PORTB_BASE, GPIO_PIN_1, 0x00);\\n    Delay_us(50);\\n}\\n\\nvoid LCD_Yazi(const char *s){\\n    while (*s) {\\n        LCD_Karakter(*s);\\n        s++;\\n    }\\n}\\n\\nvoid LCD_Git(uint8_t satir, uint8_t sutun){\\n    if (satir == 1){\\n        LCD_Komut(0x80 + sutun);\\n    }\\n    else if (satir == 2){\\n        LCD_Komut(0xC0 + sutun);\\n    }\\n}\\n\\nvoid LCD_Temizle(){\\n    LCD_Komut(0x01);\\n    Delay_ms(2);\\n}\\n\\nvoid LCD_Baslat(){\\n    Delay_ms(50);\\n    LCD_Yarim(0x30);\\n    Delay_ms(5);\\n    LCD_Yarim(0x30);\\n    Delay_ms(5);\\n    LCD_Yarim(0x30);\\n    Delay_us(150);\\n\\n    LCD_Yarim(0x20);\\n    Delay_us(150);\\n    LCD_Komut(0x28);\\n    LCD_Komut(0x0C);\\n    LCD_Komut(0x06);\\n    LCD_Temizle();\\n}\\n\"},{\"name\":\"lcd.h\",\"content\":\"#ifndef LCD_H\\n#define LCD_H\\n\\n#include <stdint.h>\\n\\nvoid Delay_ms(uint32_t ms);\\nvoid Delay_us(uint32_t us);\\nvoid LCD_Komut(uint8_t komut);\\nvoid LCD_Yarim(uint8_t komut);\\nvoid LCD_Karakter(char c);\\nvoid LCD_Yazi(const char *s);\\nvoid LCD_Git(uint8_t satir, uint8_t sutun);\\nvoid LCD_Temizle(void);\\nvoid LCD_Baslat(void);\\n\\n#endif\\n\"},{\"name\":\"main.c\",\"content\":\"#include <stdbool.h>\\n#include <stdint.h>\\n#include \\\"inc/hw_memmap.h\\\"\\n#include \\\"inc/hw_types.h\\\"\\n#include \\\"inc/hw_gpio.h\\\"\\n#include \\\"driverlib/sysctl.h\\\"\\n#include \\\"driverlib/adc.h\\\"\\n#include \\\"driverlib/interrupt.h\\\"\\n#include \\\"driverlib/gpio.h\\\"\\n#include \\\"driverlib/timer.h\\\"\\n#include \\\"driverlib/uart.h\\\"\\n#include \\\"driverlib/pin_map.h\\\"\\n#include \\\"wirevo-fan.h\\\"\\n\\n#include \\\"lcd.h\\\"\\n\\nstatic volatile uint32_t tempLm;\\nstatic volatile uint32_t kesmeSayisi;\\n\\nchar saat[9];\\nchar yazi[11];\\nint i;\\n\\nvolatile uint32_t toplamSaniye = 0;\\n\\nuint32_t s;\\nuint32_t d;\\nuint32_t sn;\\n\\nvoid RxAl(void)\\n{\\n    char gelen;\\n    int i;\\n\\n    if (UARTCharsAvail(UART0_BASE))\\n    {\\n        gelen = WirevoUartGet();\\n\\n        if (gelen == '#')\\n        {\\n            for (i = 0; i < 8; i++)\\n                saat[i] = WirevoUartGet();\\n\\n            saat[8] = '\\\\0';\\n\\n            s = (saat[0] - '0') * 10 + (saat[1] - '0');\\n            d = (saat[3] - '0') * 10 + (saat[4] - '0');\\n            sn = (saat[6] - '0') * 10 + (saat[7] - '0');\\n\\n            toplamSaniye = s * 3600 + d * 60 + sn;\\n        }\\n        else if (gelen == '*')\\n        {\\n            i = 0;\\n            gelen = WirevoUartGet();\\n\\n            while (gelen != '\\\\n' && gelen != '\\\\r')\\n            {\\n                if (i < 10)\\n                {\\n                    yazi[i] = gelen;\\n                    i++;\\n                }\\n\\n                gelen = WirevoUartGet();\\n            }\\n\\n            yazi[i] = '\\\\0';\\n\\n            LCD_Git(2, 0);\\n            LCD_Yazi(\\\"          \\\");\\n            LCD_Git(2, 0);\\n            LCD_Yazi(yazi);\\n        }\\n    }\\n}\\n\\nvoid saatdevam(void)\\n{\\n    s = toplamSaniye / 3600;\\n    d = (toplamSaniye / 60) % 60;\\n    sn = toplamSaniye % 60;\\n\\n    LCD_Git(1, 0);\\n    LCD_Karakter(s / 10 + '0');\\n    LCD_Karakter(s % 10 + '0');\\n    LCD_Karakter(':');\\n    LCD_Karakter(d / 10 + '0');\\n    LCD_Karakter(d % 10 + '0');\\n    LCD_Karakter(':');\\n    LCD_Karakter(sn / 10 + '0');\\n    LCD_Karakter(sn % 10 + '0');\\n}\\n\\nvoid timerkesmesifonk(void)\\n{\\n    TimerIntClear(TIMER0_BASE, TIMER_TIMA_TIMEOUT);\\n    ADCProcessorTrigger(ADC0_BASE, 0);\\n\\n    toplamSaniye++;\\n\\n    if (toplamSaniye == 86400)\\n    {\\n        toplamSaniye = 0;\\n    }\\n}\\n\\nvoid adckesme(void)\\n{\\n    uint32_t samples[4];\\n    ADCSequenceDataGet(ADC0_BASE, 0, samples);\\n    uint32_t average = (samples[0] + samples[1] + samples[2] + samples[3]) / 4u;\\n\\n    // LM35DZ: 10 mV/deg C, so millivolts equal tenths of a degree C.\\n    tempLm = (average * 3300u + 2048u) / 4096u;\\n    kesmeSayisi++;\\n    ADCIntClear(ADC0_BASE, 0);\\n}\\n\\nstatic uint32_t FanDutyForTemperature(uint32_t temperatureTenths)\\n{\\n    // Duty at 30, 35, 40, 45, 50, 55 and 60 deg C.\\n    static const uint8_t dutyCurve[] = {15, 20, 30, 45, 60, 75, 90};\\n\\n    if (temperatureTenths < 300u)\\n        return 0;\\n\\n    uint32_t step = (temperatureTenths - 300u) / 50u;\\n    if (step >= sizeof(dutyCurve))\\n        step = sizeof(dutyCurve) - 1u;\\n    return dutyCurve[step];\\n}\\n\\nint main(void)\\n{\\n    uint32_t sonOlcum = 0;\\n\\n    SysCtlClockSet(SYSCTL_SYSDIV_5 | SYSCTL_USE_PLL | SYSCTL_XTAL_16MHZ | SYSCTL_OSC_MAIN);\\n\\n    FanPwmInit();\\n\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_ADC0);\\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_ADC0)) {}\\n\\n    //ekran pinleri\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOB);\\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOB)) {}\\n\\n    GPIOPinTypeGPIOOutput(GPIO_PORTB_BASE, 0xF3);\\n    GPIOPinWrite(GPIO_PORTB_BASE, 0xF3, 0);\\n    //\\n\\n    //Lm35dz\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOE);\\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOE)) {}\\n    GPIOPinTypeADC(GPIO_PORTE_BASE, GPIO_PIN_3);\\n    //\\n\\n    //UART\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_UART0);\\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_UART0)) {}\\n\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOA);\\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOA)) {}\\n    GPIOPinConfigure(GPIO_PA0_U0RX);\\n    GPIOPinConfigure(GPIO_PA1_U0TX);\\n\\n    GPIOPinTypeUART(GPIO_PORTA_BASE, GPIO_PIN_0 | GPIO_PIN_1);\\n    UARTConfigSetExpClk(UART0_BASE, SysCtlClockGet(), 9600, UART_CONFIG_WLEN_8 | UART_CONFIG_STOP_ONE | UART_CONFIG_PAR_NONE);\\n\\n    UARTEnable(UART0_BASE);\\n    //\\n\\n    //timerkesmesi\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_TIMER0);\\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_TIMER0)) {}\\n\\n    TimerConfigure(TIMER0_BASE, TIMER_CFG_PERIODIC);\\n    TimerLoadSet(TIMER0_BASE, TIMER_A, SysCtlClockGet() - 1);\\n    TimerIntClear(TIMER0_BASE, TIMER_TIMA_TIMEOUT);\\n    //\\n\\n    // Sample LM35DZ four times on PE3/AIN0.\\n    ADCSequenceConfigure(ADC0_BASE, 0, ADC_TRIGGER_PROCESSOR, 0);\\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 0, ADC_CTL_CH0);\\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 1, ADC_CTL_CH0);\\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 2, ADC_CTL_CH0);\\n    ADCSequenceStepConfigure(ADC0_BASE, 0, 3, ADC_CTL_CH0 | ADC_CTL_IE | ADC_CTL_END);\\n\\n    ADCSequenceEnable(ADC0_BASE, 0);\\n\\n    ADCIntClear(ADC0_BASE, 0);\\n\\n\\n    TimerEnable(TIMER0_BASE, TIMER_A);\\n\\n    ADCProcessorTrigger(ADC0_BASE, 0);\\n\\n    WirevoDelay(SysCtlClockGet() / 30); // LCD acilis beklemesi (~100ms)\\n    LCD_Baslat();\\n    LCD_Temizle();\\n\\n    while (1)\\n    {\\n        WirevoFanService();\\n        if (TimerIntStatus(TIMER0_BASE, false) & TIMER_TIMA_TIMEOUT)\\n            timerkesmesifonk();\\n        if (ADCIntStatus(ADC0_BASE, 0, false))\\n            adckesme();\\n\\n        if (kesmeSayisi != sonOlcum)\\n        {\\n            sonOlcum = kesmeSayisi;\\n            uint32_t sicaklikLm = tempLm;\\n            uint32_t duty = FanDutyForTemperature(sicaklikLm);\\n            FanSetDuty(duty);\\n\\n            LCD_Git(1, 9);\\n            LCD_Yazi(\\\"FAN \\\");\\n            LCD_Karakter(duty >= 10u ? '0' + duty / 10u : ' ');\\n            LCD_Karakter('0' + duty % 10u);\\n            LCD_Karakter('%');\\n\\n            LCD_Git(2, 10);\\n            LCD_Karakter(sicaklikLm >= 1000u ? '0' + (sicaklikLm / 1000u) : ' ');\\n            LCD_Karakter(((sicaklikLm / 100) % 10) + '0');\\n            LCD_Karakter(((sicaklikLm / 10) % 10) + '0');\\n            LCD_Karakter(',');\\n            LCD_Karakter((sicaklikLm % 10) + '0');\\n            LCD_Yazi(\\\"C\\\");\\n\\n            if (sicaklikLm >= 1000u)\\n                UARTCharPut(UART0_BASE, '0' + (sicaklikLm / 1000u));\\n            UARTCharPut(UART0_BASE, ((sicaklikLm / 100) % 10) + '0');\\n            UARTCharPut(UART0_BASE, ((sicaklikLm / 10) % 10) + '0');\\n            UARTCharPut(UART0_BASE, ',');\\n            UARTCharPut(UART0_BASE, (sicaklikLm % 10) + '0');\\n            UARTCharPut(UART0_BASE, 'C');\\n            UARTCharPut(UART0_BASE, '\\\\n');\\n\\n            saatdevam();\\n        }\\n\\n        RxAl();\\n    }\\n}\\n\"},{\"name\":\"wirevo-fan.c\",\"content\":\"#include \\\"wirevo-fan.h\\\"\\n#include <stdbool.h>\\n#include \\\"inc/hw_memmap.h\\\"\\n#include \\\"inc/hw_types.h\\\"\\n#include \\\"driverlib/gpio.h\\\"\\n#include \\\"driverlib/sysctl.h\\\"\\n#include \\\"driverlib/uart.h\\\"\\n\\n// Wirevo web profile: use PF1 GPIO and the emulated cycle counter.\\n#define CYCLE_COUNT HWREG(0xe0001004u)\\n#define FAN_PWM_HZ 100u\\n\\nstatic uint32_t periodCycles;\\nstatic uint32_t phaseStart;\\nstatic uint32_t onCycles;\\nstatic bool outputHigh;\\n\\nvoid FanPwmInit(void)\\n{\\n    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);\\n    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOF)) {}\\n    GPIOPinTypeGPIOOutput(GPIO_PORTF_BASE, GPIO_PIN_1);\\n    GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, 0);\\n    periodCycles = SysCtlClockGet() / FAN_PWM_HZ;\\n    phaseStart = CYCLE_COUNT;\\n}\\n\\nvoid WirevoFanService(void)\\n{\\n    uint32_t elapsed = CYCLE_COUNT - phaseStart;\\n    if (elapsed >= periodCycles)\\n    {\\n        uint32_t phase = elapsed % periodCycles;\\n        phaseStart += elapsed - phase;\\n        elapsed = phase;\\n    }\\n\\n    bool high = elapsed < onCycles;\\n    if (high != outputHigh)\\n    {\\n        outputHigh = high;\\n        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_1, high ? GPIO_PIN_1 : 0);\\n    }\\n}\\n\\nvoid FanSetDuty(uint32_t duty)\\n{\\n    onCycles = (periodCycles * duty) / 100u;\\n    WirevoFanService();\\n}\\n\\nvoid WirevoDelay(uint32_t delayLoops)\\n{\\n    uint32_t start = CYCLE_COUNT;\\n    while ((uint32_t)(CYCLE_COUNT - start) < delayLoops * 3u)\\n        WirevoFanService();\\n}\\n\\nint32_t WirevoUartGet(void)\\n{\\n    int32_t c;\\n    while ((c = UARTCharGetNonBlocking(UART0_BASE)) < 0)\\n        WirevoFanService();\\n    return c;\\n}\\n\"},{\"name\":\"wirevo-fan.h\",\"content\":\"#ifndef WIREVO_FAN_H\\n#define WIREVO_FAN_H\\n\\n#include <stdint.h>\\n\\nvoid FanPwmInit(void);\\nvoid FanSetDuty(uint32_t duty);\\nvoid WirevoFanService(void);\\nvoid WirevoDelay(uint32_t delayLoops);\\nint32_t WirevoUartGet(void);\\n\\n#endif\\n\"}]}",
+    "imported": false
+  }
+}
