@@ -8,7 +8,7 @@ Texas Instruments **Tiva C TM4C123G LaunchPad (EK-TM4C123GXL)** kartını kullan
 
 ## İndir
 
-**[TivaSetup-3.4.exe — indir](https://github.com/furkanyrtsvr/TM4C123G/releases/download/tivasetup-v3.4.0/TivaSetup-3.4.exe)** · [Sürüm sayfası](https://github.com/furkanyrtsvr/TM4C123G/releases/tag/tivasetup-v3.4.0)
+**[TivaSetup-3.4.exe — indir](https://github.com/furkanyrtsvr/TM4C123G-Wirevo/releases/download/tivasetup-v3.4.0/TivaSetup-3.4.exe)** · [Sürüm sayfası](https://github.com/furkanyrtsvr/TM4C123G-Wirevo/releases/tag/tivasetup-v3.4.0)
 
 Dosya boyutu: **1.549.503.524 bayt**, yaklaşık **1,55 GB / 1,44 GiB**. Büyük kurulum dosyası GitHub Release varlığı olarak saklanır; bu klasörde rehberi, tanıtım görseli ve doğrulama dosyaları bulunur. GitHub’ın **Code → Download ZIP** veya **Source code** arşivi EXE’yi içermez.
 

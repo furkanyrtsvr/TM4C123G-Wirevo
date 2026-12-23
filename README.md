@@ -1,10 +1,16 @@
 # TM4C123G · Wirevo
 
-Tiva C LaunchPad (EK-TM4C123GXL) için yedi CCS projesi ve altı hareketli devre kaydı. **GIF** bağlantıları bu sayfadaki simülasyonlara, **JSON** bağlantıları Wirevo proje dosyalarına gider.
+Tiva C LaunchPad (EK-TM4C123GXL) için Tiva Setup, yedi CCS projesi ve altı hareketli devre kaydı.
 
-[Devre kayıtları](#wirevo) · [Derleme ve bağlantılar](#derleme-ve-bağlantılar) · [UART uygulaması](#uart-seri-port-uygulaması) · [Tiva Setup](#tiva-setup)
+## Tiva Setup
+
+![Tiva Setup 3.4 koyu tema](01TivaSetup/source/assets/TivaSetup-Dark.jpg)
+
+[Kurulum ve kullanım](01TivaSetup/README.md) · [Tiva Setup 3.4 indir](https://github.com/furkanyrtsvr/TM4C123G-Wirevo/releases/tag/tivasetup-v3.4.0)
 
 ## LaunchPad örnekleri
+
+**GIF** bağlantıları sayfadaki devre kayıtlarını, **JSON** bağlantıları Wirevo proje dosyalarını açar.
 
 | CCS projesi | Ne yapar? | Wirevo |
 | --- | --- | --- |
@@ -16,7 +22,35 @@ Tiva C LaunchPad (EK-TM4C123GXL) için yedi CCS projesi ve altı hareketli devre
 | [LM35DZ sıcaklık monitörü](examples/06-temperature-monitor/) | Dahili sensör ve LM35DZ sıcaklıklarını LCD’de gösterir, harici sıcaklığı UART üzerinden gönderir. | [JSON](docs/wirevo/06-temperature-monitor.json) · [GIF](#demo-06) |
 | [LM35DZ ile PWM fan kontrolü](examples/07-lm35dz-pwm-fan/) | Fanı LM35DZ sıcaklığına göre sürer ve PWM duty oranını LCD’de gösterir. | [JSON](docs/wirevo/07-lm35dz-pwm-fan.json) · [GIF](#demo-07) |
 
-## Wirevo
+## Derleme ve bağlantılar
+
+1. CCS 12.8.1’de **Project → Import CCS Projects** ile [examples](examples/) dizinini seç.
+2. Projeler TI ARM Compiler 20.2.7.LTS ve TivaWare 2.2.0.295 ile doğrulandı. TivaWare başka bir dizindeyse proje ayarlarındaki include yolunu ve DriverLib bağlantısını kurulum yoluna göre güncelle.
+3. İstediğin projeyi seçip **Build Project** ile derle. İlgili projeyi yüklemek için LaunchPad’in DEBUG USB bağlantısını kullan.
+
+| LCD bağlantısı | LaunchPad ve bileşenler |
+| --- | --- |
+| Besleme | **VCC → 5 V (VBUS)**, **GND → GND** |
+| Kontrol | **RS → PB0**, **E → PB1**, **RW → GND** |
+| 4 bit veri | **D4 → PB4**, **D5 → PB5**, **D6 → PB6**, **D7 → PB7** |
+| Kontrast | **10 kΩ** potun dış uçları **5 V** ve **GND**. Orta uç **V0**. |
+| Arka aydınlatma | **5 V → 180 Ω seri direnç → A**, **K → GND** |
+
+Kırmızı LED **PF1**, SW1 **PF4**, SW2 **PF0**. LM35DZ’nin çıkışı **PE3/AIN0**, beslemesi **5 V (VBUS)**, toprağı LaunchPad ile ortaktır. Yazılım nominal 3,3 V ADC referansı ve sensörün 10 mV/°C ölçeğini kullanır. [LM35 veri sayfası](https://www.ti.com/lit/ds/symlink/lm35.pdf)
+
+CCS projeleri Debug yapılandırmasında derlendi ve bağlandı. Dijital saat projesinde TivaWare kesme makroları derleyici uyarısı üretiyor.
+
+## UART seri port uygulaması
+
+[SharpDevelop çözümünü](tools/serial-monitor/seriport.sln) aç, LaunchPad’in **Stellaris Virtual Serial Port** numarasını seç ve portu **9600 baud, 8N1** ile aç. Saat komutu **#HH:MM:SS**, LCD metni ise yıldız işaretiyle başlayıp satır sonuyla biter. Saat projesinde SW2’ye basınca **GELENVERİ** alanına saat düşer. Sıcaklık projesi aynı alana saniyede bir sıcaklık değeri gönderir.
+
+| UART kontrollü saat | Sıcaklık verisi |
+| --- | --- |
+| ![Seri port saat arayüzü](docs/images/serial-clock.jpg) | ![Seri port sıcaklık arayüzü](docs/images/serial-temperature.jpg) |
+
+Sıcaklık ekranı NTC takılı kartın canlı UART çıktısını gösterir. Saat ekranı örnek verilerle çalıştırılan arayüz demosudur.
+
+## Wirevo simülasyonları
 
 İlgili JSON dosyasını indirip [Wirevo](https://www.technofray.space/wirevo/) içinde **Dosya → Proje aç** ile yükle. Aynı adlı **5V** ve **GND** etiketleri ortak hatları gösterir.
 
@@ -32,7 +66,7 @@ GIF’ler çalışan simülasyonların devre alanından kaydedildi. LCD’deki d
 
 ### LCD’de LED süre göstergesi
 
-SW2 ile süre **500 ms**’den **400 ms**’ye iner. Üst satırdaki sayaç her LED geçişinde sıfırlanır.
+İlk bölümde LED **500 ms** yanar, **500 ms** söner. SW2 ile her iki süre **200 ms**’ye düşürülür. Eşit uzunluktaki iki bölümde LED önce **2 kez**, ardından **5 kez** yanıp söner. LCD’de **SURE** geçen zamanı, **MOD** ayarlanan süreyi gösterir.
 
 ![Wirevo üzerinde LED süresini gösteren LCD](docs/images/03-led-timing-display-wirevo.gif)
 
@@ -86,37 +120,3 @@ CCS örneği **PF1 / M1PWM5** üzerinden 1 kHz donanım PWM üretir. Wirevo 0.11
 | Gate pull-down | Gate ile ortak GND arasına **10 kΩ** |
 
 Gate seri direnci geçiş akımını sınırlar. Pull-down, PF1 boştayken MOSFET’i kapalı tutar. [MOSFET ile fan sürme uygulama notu](https://www.analog.com/en/resources/technical-articles/using-ds1050-programmable-pwms-to-control-a-dc-motor-and-an-lcd-led-backlight.html)
-
-## Derleme ve bağlantılar
-
-1. CCS 12.8.1’de **Project → Import CCS Projects** ile [examples](examples/) dizinini seç.
-2. Projeler TI ARM Compiler 20.2.7.LTS ve TivaWare 2.2.0.295 ile doğrulandı. TivaWare başka bir dizindeyse proje ayarlarındaki include yolunu ve DriverLib bağlantısını kurulum yoluna göre güncelle.
-3. İstediğin projeyi seçip **Build Project** ile derle. İlgili projeyi yüklemek için LaunchPad’in DEBUG USB bağlantısını kullan.
-
-| LCD bağlantısı | LaunchPad ve bileşenler |
-| --- | --- |
-| Besleme | **VCC → 5 V (VBUS)**, **GND → GND** |
-| Kontrol | **RS → PB0**, **E → PB1**, **RW → GND** |
-| 4 bit veri | **D4 → PB4**, **D5 → PB5**, **D6 → PB6**, **D7 → PB7** |
-| Kontrast | **10 kΩ** potun dış uçları **5 V** ve **GND**. Orta uç **V0**. |
-| Arka aydınlatma | **5 V → 180 Ω seri direnç → A**, **K → GND** |
-
-Kırmızı LED **PF1**, SW1 **PF4**, SW2 **PF0**. LM35DZ’nin çıkışı **PE3/AIN0**, beslemesi **5 V (VBUS)**, toprağı LaunchPad ile ortaktır. Yazılım nominal 3,3 V ADC referansı ve sensörün 10 mV/°C ölçeğini kullanır. [LM35 veri sayfası](https://www.ti.com/lit/ds/symlink/lm35.pdf)
-
-CCS projeleri Debug yapılandırmasında derlendi ve bağlandı. Dijital saat projesinde TivaWare kesme makroları derleyici uyarısı üretiyor.
-
-## UART seri port uygulaması
-
-[SharpDevelop çözümünü](tools/serial-monitor/seriport.sln) aç, LaunchPad’in **Stellaris Virtual Serial Port** numarasını seç ve portu **9600 baud, 8N1** ile aç. Saat komutu **#HH:MM:SS**, LCD metni ise yıldız işaretiyle başlayıp satır sonuyla biter. Saat projesinde SW2’ye basınca **GELENVERİ** alanına saat düşer. Sıcaklık projesi aynı alana saniyede bir sıcaklık değeri gönderir.
-
-| UART kontrollü saat | Sıcaklık verisi |
-| --- | --- |
-| ![Seri port saat arayüzü](docs/images/serial-clock.jpg) | ![Seri port sıcaklık arayüzü](docs/images/serial-temperature.jpg) |
-
-Sıcaklık ekranı NTC takılı kartın canlı UART çıktısını gösterir. Saat ekranı örnek verilerle çalıştırılan arayüz demosudur.
-
-## Tiva Setup
-
-![Tiva Setup 3.4 koyu tema](01TivaSetup/source/assets/TivaSetup-Dark.jpg)
-
-[Kurulum ve kullanım](01TivaSetup/README.md) · [Tiva Setup 3.4 indir](https://github.com/furkanyrtsvr/TM4C123G/releases/tag/tivasetup-v3.4.0)
